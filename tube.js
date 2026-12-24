@@ -72,9 +72,9 @@ const FS=`uniform sampler2D map;uniform float useMap,gloss,metal,ribs,groove;uni
 /* 금속 광택: 팁 둘레를 따라 정해 둔 밝기 띠. x는 보이는 폭에서의 위치(-1~1, 양수가 조명 쪽)라 각도를 바꿔도 빛줄기가 길이 방향으로 유지된다 */
 float bell(float x,float w){return exp(-x*x/(w*w));}
 vec2 sheen(float x){
-  /* 넓은 조명, 그 옆의 또렷한 어두운 경계, 반대쪽 가장자리에 비친 가는 빛 */
-  float v=.40+.74*bell(x-.38,.25)-.21*bell(x-.02,.15)+.17*bell(x+.36,.17)-.13*bell(x+.58,.10)+.46*bell(x+.79,.085)-.20*smoothstep(.86,1.,abs(x))-.10*bell(x-.80,.10);
-  return vec2(max(v,.12),bell(x-.38,.105)+.28*bell(x+.79,.05));}
+  /* 실제 은색 팁 사진에서 읽은 배열. 조명 쪽부터 얇은 밝은 테두리, 진한 띠, 흰 빛줄기, 가는 어두운 선 둘, 넓고 밝은 면 */
+  float v=.56;v=mix(v,0.80,smoothstep(-1.00,-0.95,x));v=mix(v,0.88,smoothstep(-0.95,-0.86,x));v=mix(v,0.85,smoothstep(-0.60,-0.30,x));v=mix(v,0.42,smoothstep(-0.25,-0.19,x));v=mix(v,0.66,smoothstep(-0.14,-0.07,x));v=mix(v,0.62,smoothstep(0.03,0.12,x));v=mix(v,0.47,smoothstep(0.13,0.19,x));v=mix(v,0.88,smoothstep(0.25,0.34,x));v=mix(v,0.99,smoothstep(0.36,0.42,x));v=mix(v,0.50,smoothstep(0.55,0.65,x));v=mix(v,0.43,smoothstep(0.68,0.78,x));v=mix(v,0.80,smoothstep(0.84,0.91,x));v=mix(v,0.66,smoothstep(0.96,1.00,x));
+  return vec2(pow(v,2.2),smoothstep(.34,.43,x)*(1.-smoothstep(.52,.61,x)));}
 float sb(float x,float a,float b,float e){return smoothstep(a-e,a+e,x)-smoothstep(b-e,b+e,x);}
 void main(){
   vec3 n=normalize(vN),e=normalize(-vP),l=normalize(vec3(-.25,.78,.62));if(dot(n,e)<0.)n=-n;
@@ -85,9 +85,9 @@ void main(){
   if(groove>0.){s*=1.-.45*exp(-pow((vM.y-groove)/.22,2.));}
   vec3 c=color;if(useMap>.5)c*=texture2D(map,vUv).rgb;
   if(metal>.5){vec3 a=normalize(vA),t=cross(a,e);float q=length(t);t/=max(q,.001);float x=dot(n,t),w=.5+.5*clamp(dot(t,l)*4.,-1.,1.);
-    vec2 m=mix(sheen(-x),sheen(x),w),p=vec2(mix(.34,.90,smoothstep(-.2,1.,f)),.10*smoothstep(.75,1.,f));
+    vec2 m=mix(sheen(-x),sheen(x),w),p=vec2(mix(.36,.88,smoothstep(-.2,1.,f)),0.);
     /* 끝면처럼 축을 향한 면과, 팁을 정면으로 볼 때는 부드러운 명암으로 */
-    m=mix(p,m,smoothstep(.12,.5,q)*(1.-smoothstep(.55,.9,abs(dot(n,a)))));if(groove>0.)m*=s;c=pow(c,vec3(1.+.55*(1.-smoothstep(.2,.8,m.x))))*m.x+.34*m.y*mix(vec3(1.),color,.25);}
+    m=mix(p,m,smoothstep(.12,.5,q)*(1.-smoothstep(.55,.9,abs(dot(n,a)))));if(groove>0.)m*=s;c=pow(c,vec3(1.+.45*(1.-smoothstep(.15,.75,m.x))))*m.x+.22*m.y*mix(vec3(1.),color,.2);}
   else{c*=pow(s,2.2);vec3 h=normalize(l+e);c+=gloss*(.5*pow(max(dot(n,h),0.),60.)+.25*sb(reflect(-e,n).y,.62,.9,.08));}
   gl_FragColor=vec4(clamp(c,0.,1.),1.);
   #include <encodings_fragment>
@@ -113,7 +113,7 @@ const CAPS={
   stand:{name:'세우는 넓은 캡',make:(R,o)=>[lathe([[R*.96,.6],[R*.985,0],...arc(R*.985-1.4,-24+1.4,1.4,0,-Q),[0,-24]],o)],len:24},
   flip:{name:'플립형',make:(R,o)=>{const a=lathe([[R*.96,.6],[R*.985,0],[R*.985,-9]],o),b=lathe([[R*.95,-9],[R*.95,-9.6]],{...o,metal:false,color:'#77797c'}),c=lathe([[R*.985,-9.6],...arc(R*.985-2.4,-25+2.4,2.4,0,-Q),[0,-25]],o),g=new T.Group(),t=lathe([[0,.0],...arc(3.2-.6,-.6,.6,Q,0),[3.2,-1.6]],o);t.rotation.x=Q;t.scale.set(1,1,.45);t.position.set(0,-10.4,R*.985+.9);g.add(a,b,c,t);return[g]},len:25},
   nozzle:{name:'뾰족 노즐형',make:(R,o)=>[lathe([[R*.68,0],[R*.7,-.4],...arc(R*.7-1,-10+1,1,0,-Q),[R*.36,-10]],{...o,ribs:44}),lathe([[R*.36,-10],[R*.33,-11],[R*.15,-36],...arc(R*.15-.6,-38+.6,.6,0,-Q),[0,-38]],o)],len:38}};
-const FIN={silver:{name:'은색',color:'#e6e6e6',metal:1,sw:'linear-gradient(#b9babd,#fafafa 40%,#c3c4c7 70%,#a5a6aa)'},gold:{name:'금색',color:'#ecc274',metal:1,sw:'linear-gradient(#c09243,#ffe9b5 40%,#d0a24f 70%,#a97d33)'},white:{name:'흰색',color:'#ffffff',gloss:.25},black:{name:'검정',color:'#1b1c1f',gloss:.3},custom:{name:'직접 고르기',gloss:.25}};
+const FIN={silver:{name:'은색',color:'#f1f0ed',metal:1,sw:'linear-gradient(#8b8a86 12%,#fff 30%,#8d8c89 48%,#d9dbda 60%,#dfe1e0)'},gold:{name:'금색',color:'#f0c878',metal:1,sw:'linear-gradient(#94692a 12%,#fff0c8 30%,#9a6f2d 48%,#dcb263 60%,#e3ba6c)'},white:{name:'흰색',color:'#ffffff',gloss:.25},black:{name:'검정',color:'#1b1c1f',gloss:.3},custom:{name:'직접 고르기',gloss:.25}};
 const look=()=>{const f=FIN[finish];return{color:finish==='custom'?custom:f.color,metal:f.metal||(finish==='custom'&&$('capMetal').checked),gloss:f.gloss??0}};
 
 /* ---------- 튜브 몸통 ---------- */
