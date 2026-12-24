@@ -224,7 +224,7 @@ function model(d){
   d.model={root,body,tex,faces,joints,dim:[P[n].xR-P[n].xL,H,D],flat:{c:[(x0+x1)/2-cx,(y[n]+y[n+1])/2-(ya+yb)/2],r:Math.hypot(x1-x0,yb-ya)/2}};
 }
 /* 조감도: 앞면을 크게, 윗면과 옆면을 살짝. 바닥 그림자와 반사는 상자에 붙어 함께 돈다 */
-let bird=false,side='R',depthOnly=null,level=false,lk=0,high=14;
+let play=0,turnTo=null,hold=false,bird=false,side='R',depthOnly=null,level=false,lk=0,high=14;
 let flip=false;
 /* 뒷면이나 밑면을 볼 때는 상자를 뒤집어 놓은 것으로 보아 글자가 바로 서게 한다 */
 const frame=d=>flip?spin([1,0,0],Math.PI).multiply(upright(d)):upright(d);
@@ -268,15 +268,19 @@ function draw3d(w,h,pr,pad=0){
   ren.setPixelRatio(pr);ren.setSize(w,h,false);ren.setScissorTest(false);ren.setClearColor(0,0);ren.clear();const l=shown(),pd=l.length>1?pad:0,{c,r}=bird?{c:l.length,r:1}:cells(l.length,w-2*pd,h),t=FOLD(),u=ease(t,0,.6),cw=(w-2*pd)/c,ch=h/r,L1=new T.Vector3(-.2,.72,.66).normalize(),nv=new T.Vector3(),qq=new T.Quaternion();
   scene??=new T.Scene();let R=0;for(const d of l){const f=Math.hypot(...d.model.dim)/2;R=Math.max(R,f)}
   const th=1+(stretch()-1)*u,solid=bird?ease(t,.97,1):0;let hh=0,far=0;if(bird){for(const d of l)hh=Math.max(hh,size(d,1)[1]);const hf=Math.tan(cam.fov/2*Math.PI/180);for(const d of l){for(const rot of[q.clone().multiply(upright(d).invert()),eye3d.rot(T,14,side==='R'?-21:21)])far=Math.max(far,eye3d.fit(T,size(d,th),rot,eye3d.lean(T,rot,lk),hf,cw/ch,1.17,1.1,hh*.22))}}
-  /* 펼친 모양까지 모두 들어오는 거리. 시안이 여러 개면 가장 큰 것에 맞춘다 */
-  let wide=0;if(t<1){const hf=Math.tan(cam.fov/2*Math.PI/180);for(const d of l){const m=d.model;for(const j of m.joints)j(t);m.body.position.set(0,0,0);m.body.scale.z=1;if(m.ground)m.ground.U.visible=false;m.root.quaternion.identity();m.root.updateMatrixWorld(true);const s=new T.Box3().setFromObject(m.body).getSize(new T.Vector3()).toArray();wide=Math.max(wide,eye3d.fit(T,s,q,eye3d.lean(T,q.clone().multiply(upright(d).invert()),lk),hf,cw/ch,1.2,1.2,0))}}
+  /* 접히는 동안의 거리: 펼친 전개도와 중간 모양이 모두 들어오는 거리 하나로 고정한다. 그래야 확대되거나 줄어들지 않는다.
+     다 접힌 뒤에도 다른 각도를 고르기 전까지는 그대로 둔다 */
+  let wide=0;if(t<1)hold=true;if(hold){
+    const hf=Math.tan(cam.fov/2*Math.PI/180),face=angle('front'),to=turnTo??goal??q,span=(m,k)=>{for(const j of m.joints)j(k);m.body.position.set(0,0,0);m.body.scale.z=1;if(m.ground)m.ground.U.visible=false;m.root.quaternion.identity();m.root.updateMatrixWorld(true);return new T.Box3().setFromObject(m.body).getSize(new T.Vector3()).toArray()};
+    for(const d of l){const m=d.model;m.spans??=Array.from({length:12},(_,i)=>span(m,i/11));m.spans.forEach((s,i)=>{for(const r of[face,to])wide=Math.max(wide,eye3d.fit(T,s,r,[0,0],hf,cw/ch,i?1.06:1.2,i?1.06:1.2,0))})}
+  }
   l.forEach((d,i)=>{
     const m=d.model;for(const j of m.joints)j(t);m.body.scale.z=1;if(m.ground)m.ground.U.visible=false;m.body.position.set(0,0,m.dim[2]*th/2);let spread=null;
     if(t<1){m.body.position.set(0,0,0);m.root.quaternion.identity();m.root.updateMatrixWorld(true);const B=new T.Box3().setFromObject(m.body),c=B.getCenter(new T.Vector3());spread=B.getSize(new T.Vector3()).toArray();const e=ease(t,.9,1);m.body.position.set(-c.x*(1-e),-c.y*(1-e),-c.z*(1-e)+m.dim[2]*th/2*e)}m.root.quaternion.copy(q);scene.clear();scene.add(m.root);m.root.updateMatrixWorld(true);
     for(const f of m.faces){f.m.getWorldQuaternion(qq);nv.set(0,0,f.s).applyQuaternion(qq);const s=clamp(.8+.24*nv.dot(L1),.68,1)*(f.s<0?.93:1)*(bird?1+.09*u:1);f.m.material.color.setScalar(Math.min(1,s)).convertSRGBToLinear()}
     cam.aspect=cw/ch;const half=Math.tan(cam.fov/2*Math.PI/180);const zBox=R*1.03/zoom/(half*Math.min(1,cam.aspect))*(1+.07*lk)+R*.2;cam.position.z=zBox;
-    if(spread){const z=wide/zoom;cam.position.z=z+(zBox-z)*ease(t,.6,1)}
-    if(bird){const z=far/zoom;cam.position.z+=(z-cam.position.z)*ease(t,.6,1);let lo=0;const s=size(d,th),v=new T.Vector3(),rot=q.clone().multiply(upright(d).invert()),n=eye3d.lean(T,rot,lk);for(let j=0;j<8;j++){v.set(s[0]/2*(j&1?1:-1),s[1]/2*(j&2?1:-1),s[2]/2*(j&4?1:-1)).applyQuaternion(rot);lo=Math.max(lo,-v.y/(cam.position.z-v.z+n[0]*v.x+n[1]*v.y))}d.foot=ch/2*(1+(lo+hh*.12/cam.position.z)/half)}
+    if(hold)cam.position.z=Math.max(wide/zoom,zBox)
+    if(bird){const z=far/zoom;cam.position.z=hold?Math.max(z,cam.position.z):z;let lo=0;const s=size(d,th),v=new T.Vector3(),rot=q.clone().multiply(upright(d).invert()),n=eye3d.lean(T,rot,lk);for(let j=0;j<8;j++){v.set(s[0]/2*(j&1?1:-1),s[1]/2*(j&2?1:-1),s[2]/2*(j&4?1:-1)).applyQuaternion(rot);lo=Math.max(lo,-v.y/(cam.position.z-v.z+n[0]*v.x+n[1]*v.y))}d.foot=ch/2*(1+(lo+hh*.12/cam.position.z)/half)}
     m.body.scale.z=th;cam.near=cam.position.z*.05;cam.far=cam.position.z*4+R*4;eye3d.apply(cam,eye3d.lean(T,q.clone().multiply(upright(d).invert()),lk));
     const x=pd+(i%c)*cw+(i>=c*(r-1)?(c*r-l.length)*cw/2:0),y=h-((i/c|0)+1)*ch;ren.setViewport(x,y,cw,ch);ren.setScissor(x,y,cw,ch);ren.setScissorTest(true);
     if(solid>0){
@@ -288,7 +292,7 @@ function draw3d(w,h,pr,pad=0){
         g.M.visible=false;m.body.visible=true;if($('bxShadow').checked){shade(d,g,s[0],s[2]);g.sh.material.opacity=see;g.sh.visible=true}
       }
     }
-    ren.render(scene,cam);d.cell=[x,(i/c|0)*ch,cw,ch];
+    ren.render(scene,cam);d.cell=[x,(i/c|0)*ch,cw,ch];if(dlg.dataset.test)dlg.dataset.z=cam.position.z.toFixed(1);
   });
 }
 function step(){
@@ -375,7 +379,7 @@ async function add(items){ /* items: {name, page, rot} 또는 {name, canvas} */
   for(const d of ds)dispose(d);ds=list;cur=0;
   for(const d of ds){await rebuild(d,d.L.auto)}
   if(me!==token)return;
-  setBird(false);q.copy(angle('iso'));goal=null;zoom=1;$('bxFold').value=100;$('bxNames').checked=true;mode=miss?'2d':'3d';
+  setBird(false);hold=false;q.copy(angle('iso'));goal=null;zoom=1;$('bxFold').value=100;$('bxNames').checked=true;mode=miss?'2d':'3d';
   say(miss?`${miss===ds.length?'':'일부 시안에서 '}접는 선을 자동으로 찾지 못했어요. 빨간 선을 끌어 접는 자리에 맞춘 뒤 "3D 보기"를 누르세요.`:'접는 선을 찾아 상자로 접었어요. 마우스로 돌려 보세요. 어긋났으면 "면 맞추기"에서 고칠 수 있습니다.'+(ds.some(d=>d.foil?.on.size)?' 박 표시색은 은색이나 금색으로 바꿨어요.':'')+(tray?' RRP 박스 전개도로 보이는 파일이 있어요. 위에서 "RRP 박스"를 눌러 넣어 주세요.':'')+(items.length>MAXD?` (${MAXD}개까지만 열었어요.)`:''),!!miss);
 }
 async function files(fs){
@@ -409,7 +413,8 @@ async function demo(){
 
 /* 저장 */
 function picture(){
-  const l=shown(),n=l.length,asp=stage.clientWidth/stage.clientHeight,w=n>1?(bird?2300:1800):1300,h=bird&&n>1?Math.min(Math.round(w/asp),Math.round(w/n*1.1)):Math.round(w/asp),pr=n>1?1.6:2;draw3d(w,h,pr);
+  const keep=hold;if(FOLD()===1)hold=false;
+  const l=shown(),n=l.length,asp=stage.clientWidth/stage.clientHeight,w=n>1?(bird?2300:1800):1300,h=bird&&n>1?Math.min(Math.round(w/asp),Math.round(w/n*1.1)):Math.round(w/asp),pr=n>1?1.6:2;draw3d(w,h,pr);hold=keep;
   const c=mk(view.width,view.height),x=c.getContext('2d',{willReadFrequently:true}),bg=$('bxBg').value,k=c.width/stage.clientWidth;
   if($('bxShadow').checked&&!bird){x.shadowColor='rgba(0,0,0,.27)';x.shadowBlur=32*k;x.shadowOffsetY=16*k}x.drawImage(view,0,0);x.shadowColor='transparent';
   if(n>1&&$('bxNames').checked){x.fillStyle='#0c0c0c';x.textAlign='center';x.textBaseline='middle';x.font=`700 ${17*k}px "Noto Sans KR","Malgun Gothic",sans-serif`;for(const d of l){const[a,b,cw,ch]=d.cell.map(v=>v*pr);x.fillText(d.name,a+cw/2,bird?Math.min(b+ch-14*k,d.foot*pr+18*k):b+ch-22*k)}}
@@ -453,7 +458,7 @@ for(const b of dlg.querySelectorAll('[data-nudge]')){
 dlg.addEventListener('keydown',e=>{const k={ArrowUp:'u',ArrowDown:'d',ArrowLeft:'l',ArrowRight:'r'}[e.key];if(!k||mode!=='3d'||!ds.length||e.target.matches('input,select'))return;e.preventDefault();nudge(k,e.shiftKey?1:+$('bxStep').value)});
 try{const v=localStorage.getItem('pdf-bxStep');if(v)$('bxStep').value=v}catch{}
 $('bxStep').addEventListener('change',()=>{try{localStorage.setItem('pdf-bxStep',$('bxStep').value)}catch{}});
-for(const b of dlg.querySelectorAll('[data-ang]'))b.addEventListener('click',()=>{turnTo=null;const v=b.dataset.ang==='bird';setBird(v);if(v){high=14;play++;$('bxFold').value=100}goal=angle(b.dataset.ang);zoom=1;redraw()});
+for(const b of dlg.querySelectorAll('[data-ang]'))b.addEventListener('click',()=>{turnTo=null;if(+$('bxFold').value>=100||b.dataset.ang==='bird')hold=false;const v=b.dataset.ang==='bird';setBird(v);if(v){high=14;play++;$('bxFold').value=100}goal=angle(b.dataset.ang);zoom=1;redraw()});
 for(const b of dlg.querySelectorAll('[data-side]'))b.addEventListener('click',()=>{side=b.dataset.side;for(const o of dlg.querySelectorAll('[data-side]'))o.setAttribute('aria-pressed',o===b);level=true;goal=angle('bird');redraw()});
 for(const b of dlg.querySelectorAll('[data-eye]')){const s=+b.dataset.eye;eye3d.hold(b,()=>setEye(eyeNow()+s*$('bxStep').value),d=>setEye(eyeNow()+s*d*24,true))}
 on('bxThick',()=>{$('bxThickV').textContent=$('bxThick').value+'%';redraw()},'input');on('bxRef',redraw,'change');
@@ -462,7 +467,7 @@ const load=fs=>{app.boxName=fs[0]?.name.replace(/\.[^.]+$/,'');return files(fs)}
 on('bxFile',e=>{const f=[...e.target.files];e.target.value='';if(f.length)load(f)},'change');on('bxDemo',()=>{app.boxName='예시';demo()});
 on('bxT3',()=>{mode='3d';sync();redraw()});on('bxT2',()=>{mode='2d';sync();redraw()});
 on('bxFold',redraw,'input');
-let play=0,turnTo=null;on('bxPlay',()=>{const me=++play,to=turnTo??(goal??q).clone(),from=angle('front'),a=performance.now(),go=()=>{if(me!==play||!dlg.open){if(me===play)turnTo=null;return}const n=performance.now()-a,t=clamp((n-900)/3600,0,1);$('bxFold').value=t*100;if(turnTo)q.copy(from).slerp(to,ease(t,.12,.85));redraw();if(t<1)requestAnimationFrame(go);else turnTo=null};goal=null;turnTo=to;zoom=1;if(matchMedia('(prefers-reduced-motion:reduce)').matches){turnTo=null;$('bxFold').value=+$('bxFold').value<50?100:0;return redraw()}go()});on('bxFold',()=>{play++;turnTo=null},'pointerdown');
+on('bxPlay',()=>{const me=++play,to=turnTo??(goal??q).clone(),from=angle('front'),a=performance.now(),go=()=>{if(me!==play||!dlg.open){if(me===play)turnTo=null;return}const n=performance.now()-a,t=clamp((n-900)/3600,0,1);$('bxFold').value=t*100;if(turnTo)q.copy(from).slerp(to,ease(t,.12,.85));redraw();if(t<1)requestAnimationFrame(go);else turnTo=null};goal=null;turnTo=to;zoom=1;hold=true;if(matchMedia('(prefers-reduced-motion:reduce)').matches){turnTo=null;$('bxFold').value=+$('bxFold').value<50?100:0;return redraw()}go()});on('bxFold',()=>{play++;turnTo=null},'pointerdown');
 on('bxHide',()=>work('그림을 다시 만드는 중…',async()=>{await all(d=>rebuild(d,false));say($('bxHide').checked?'칼선과 안내선을 숨겼어요.':'칼선과 안내선을 표시했어요.')}),'change');
 for(const i of['bxBg','bxColor','bxShadow','bxNames'])on(i,()=>{sync();redraw()},'input');
 for(const k of['L','R'])on('bxLid'+k,()=>{const L=ds[cur].L;L.lid[k]=L.lid[k]===L.front?L.front+2:L.front;model(ds[cur]);sync();redraw()});
