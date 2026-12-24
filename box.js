@@ -24,9 +24,9 @@ const say=(t,bad)=>{$('bxMsg').textContent=t;$('bxMsg').classList.toggle('bad',!
 /* PDF의 그리기 명령을 따라가며 그어진 직선을 mm 좌표로 모은다. 색이 진한 큰 테두리(무코팅 표시 등)는 안내선으로 따로 적는다 */
 async function readLines(pg,vp){
   const O=pdfjsLib.OPS,{fnArray:F,argsArray:R}=await pg.getOperatorList(),mul=pdfjsLib.Util.transform,K=25.4/72;
-  let m=vp.transform.map(v=>v*K),st={m,lw:1,sc:'#000000',fc:'#000000'},path=[];const stack=[],segs=[],guides=new Set();
+  let m=vp.transform.map(v=>v*K),st={m,lw:1,sc:'#000000',fc:'#000000'},path=[];const stack=[],segs=[],curves=[],guides=new Set();
   const hex=a=>'#'+[0,1,2].map(i=>Math.round(a[i]).toString(16).padStart(2,'0')).join(''),pt=(x,y)=>[st.m[0]*x+st.m[2]*y+st.m[4],st.m[1]*x+st.m[3]*y+st.m[5]];
-  const stroke=()=>{const s=st.sc+'|'+st.lw.toFixed(3);if(st.sc!=='#ffffff')for(const sp of path)for(let i=1;i<sp.length;i++)if(!sp[i].c)segs.push({a:sp[i-1].p,b:sp[i].p,s})};
+  const stroke=()=>{const s=st.sc+'|'+st.lw.toFixed(3);if(st.sc!=='#ffffff')for(const sp of path)for(let i=1;i<sp.length;i++)(sp[i].c?curves:segs).push({a:sp[i-1].p,b:sp[i].p,s})};
   const fill=()=>{
     const c=[1,3,5].map(i=>parseInt(st.fc.slice(i,i+2),16));if(Math.max(...c)-Math.min(...c)<110||path.some(s=>s.some(v=>v.c)))return;
     let area=0,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const s of path){let a=0;s.forEach((v,i)=>{const n=s[(i+1)%s.length].p;a+=v.p[0]*n[1]-n[0]*v.p[1];x0=Math.min(x0,v.p[0]);x1=Math.max(x1,v.p[0]);y0=Math.min(y0,v.p[1]);y1=Math.max(y1,v.p[1])});area+=a/2}
@@ -53,7 +53,7 @@ async function readLines(pg,vp){
     else if(f===O.fill||f===O.eoFill)fill();
     else if(f===O.fillStroke||f===O.eoFillStroke||f===O.closeFillStroke||f===O.closeEOFillStroke){fill();stroke()}
   }
-  return{segs,guides};
+  return{segs,guides,curves};
 }
 /* 선 정보가 없는 이미지: 양옆이 밝은 가느다란 어두운 줄을 찾는다 */
 function rasterLines(art,w,h){
@@ -203,7 +203,7 @@ const frame=d=>flip?spin([1,0,0],Math.PI).multiply(upright(d)):upright(d);
 function stand(){if(level)return;if(bird){flip=false;return}const r=(goal??q).clone().multiply(upright(ds[cur]).invert()),u=new T.Vector3(0,1,0).applyQuaternion(r);flip=u.y<-.2||(u.y<=.2&&u.z<0)}
 const rotOf=()=>(goal??q).clone().multiply(frame(ds[cur]).invert()),span=()=>bird?[0,60]:[-60,90];
 /* 눈높이를 h도로. 기울어진 상자는 좌우 방향만 남기고 바로 세운다 */
-function setEye(h,now){stand();const y=eye3d.read(T,rotOf()).y;high=clamp(h,...span());level=true;const g=eye3d.rot(T,high,y).multiply(frame(ds[cur]));if(now){q.copy(g);goal=null}else goal=g;redraw()}
+function setEye(h,now){turnTo=null;stand();const y=eye3d.read(T,rotOf()).y;high=clamp(h,...span());level=true;const g=eye3d.rot(T,high,y).multiply(frame(ds[cur]));if(now){q.copy(g);goal=null}else goal=g;redraw()}
 const eyeNow=()=>{if(level)return high;stand();return clamp(eye3d.read(T,rotOf()).e,...span())};
 function eyeText(){let e=high,ok=level;if(!level){stand();const r=rotOf();ok=Math.abs(new T.Vector3(0,1,0).applyQuaternion(r).x)<.03;e=eye3d.read(T,r).e}e=Math.round(e);$('bxEye').querySelector('output').textContent=!ok?'기울어진 상태':!e?'정면 (0도)':`${e>0?'위':'아래'}에서 ${Math.abs(e)}도`}
 const stretch=()=>bird?+$('bxThick').value/100:1;
@@ -238,12 +238,16 @@ function cells(n,w,h){let best=null;for(let c=1;c<=n;c++){const r=Math.ceil(n/c)
 /* pad: 화살표 자리만큼 양옆을 비운다 */
 function draw3d(w,h,pr,pad=0){
   ren.setPixelRatio(pr);ren.setSize(w,h,false);ren.setScissorTest(false);ren.setClearColor(0,0);ren.clear();const l=shown(),pd=l.length>1?pad:0,{c,r}=bird?{c:l.length,r:1}:cells(l.length,w-2*pd,h),t=FOLD(),u=ease(t,0,.6),cw=(w-2*pd)/c,ch=h/r,L1=new T.Vector3(-.2,.72,.66).normalize(),nv=new T.Vector3(),qq=new T.Quaternion();
-  scene??=new T.Scene();let R=0;for(const d of l){const f=Math.hypot(...d.model.dim)/2;R=Math.max(R,f+(d.model.flat.r-f)*(1-u))}
+  scene??=new T.Scene();let R=0;for(const d of l){const f=Math.hypot(...d.model.dim)/2;R=Math.max(R,f)}
   const th=1+(stretch()-1)*u,solid=bird?ease(t,.97,1):0;let hh=0,far=0;if(bird){for(const d of l)hh=Math.max(hh,size(d,1)[1]);const hf=Math.tan(cam.fov/2*Math.PI/180);for(const d of l){for(const rot of[q.clone().multiply(upright(d).invert()),eye3d.rot(T,14,side==='R'?-21:21)])far=Math.max(far,eye3d.fit(T,size(d,th),rot,eye3d.lean(T,rot,lk),hf,cw/ch,1.17,1.1,hh*.22))}}
+  /* 펼친 모양까지 모두 들어오는 거리. 시안이 여러 개면 가장 큰 것에 맞춘다 */
+  let wide=0;if(t<1){const hf=Math.tan(cam.fov/2*Math.PI/180);for(const d of l){const m=d.model;for(const j of m.joints)j(t);m.body.position.set(0,0,0);m.body.scale.z=1;if(m.ground)m.ground.U.visible=false;m.root.quaternion.identity();m.root.updateMatrixWorld(true);const s=new T.Box3().setFromObject(m.body).getSize(new T.Vector3()).toArray();wide=Math.max(wide,eye3d.fit(T,s,q,eye3d.lean(T,q.clone().multiply(upright(d).invert()),lk),hf,cw/ch,1.2,1.2,0))}}
   l.forEach((d,i)=>{
-    const m=d.model;for(const j of m.joints)j(t);m.body.scale.z=1;m.body.position.set(-m.flat.c[0]*(1-u),m.flat.c[1]*(1-u),m.dim[2]*th/2*u);if(m.ground)m.ground.U.visible=false;m.root.quaternion.copy(q);scene.clear();scene.add(m.root);m.root.updateMatrixWorld(true);
+    const m=d.model;for(const j of m.joints)j(t);m.body.scale.z=1;if(m.ground)m.ground.U.visible=false;m.body.position.set(0,0,m.dim[2]*th/2);let spread=null;
+    if(t<1){m.body.position.set(0,0,0);m.root.quaternion.identity();m.root.updateMatrixWorld(true);const B=new T.Box3().setFromObject(m.body),c=B.getCenter(new T.Vector3());spread=B.getSize(new T.Vector3()).toArray();const e=ease(t,.9,1);m.body.position.set(-c.x*(1-e),-c.y*(1-e),-c.z*(1-e)+m.dim[2]*th/2*e)}m.root.quaternion.copy(q);scene.clear();scene.add(m.root);m.root.updateMatrixWorld(true);
     for(const f of m.faces){f.m.getWorldQuaternion(qq);nv.set(0,0,f.s).applyQuaternion(qq);const s=clamp(.8+.24*nv.dot(L1),.68,1)*(f.s<0?.93:1)*(bird?1+.09*u:1);f.m.material.color.setScalar(Math.min(1,s)).convertSRGBToLinear()}
-    cam.aspect=cw/ch;const half=Math.tan(cam.fov/2*Math.PI/180);cam.position.z=R*(1.03+.05*(1-u))/zoom/(half*Math.min(1,cam.aspect))*(1+.07*lk)+R*.2;
+    cam.aspect=cw/ch;const half=Math.tan(cam.fov/2*Math.PI/180);const zBox=R*1.03/zoom/(half*Math.min(1,cam.aspect))*(1+.07*lk)+R*.2;cam.position.z=zBox;
+    if(spread){const z=wide/zoom;cam.position.z=z+(zBox-z)*ease(t,.6,1)}
     if(bird){const z=far/zoom;cam.position.z+=(z-cam.position.z)*ease(t,.6,1);let lo=0;const s=size(d,th),v=new T.Vector3(),rot=q.clone().multiply(upright(d).invert()),n=eye3d.lean(T,rot,lk);for(let j=0;j<8;j++){v.set(s[0]/2*(j&1?1:-1),s[1]/2*(j&2?1:-1),s[2]/2*(j&4?1:-1)).applyQuaternion(rot);lo=Math.max(lo,-v.y/(cam.position.z-v.z+n[0]*v.x+n[1]*v.y))}d.foot=ch/2*(1+(lo+hh*.12/cam.position.z)/half)}
     m.body.scale.z=th;cam.near=cam.position.z*.05;cam.far=cam.position.z*4+R*4;eye3d.apply(cam,eye3d.lean(T,q.clone().multiply(upright(d).invert()),lk));
     const x=pd+(i%c)*cw+(i>=c*(r-1)?(c*r-l.length)*cw/2:0),y=h-((i/c|0)+1)*ch;ren.setViewport(x,y,cw,ch);ren.setScissor(x,y,cw,ch);ren.setScissorTest(true);
@@ -323,9 +327,7 @@ async function rebuild(d,lids){await prepare(d);if(lids)pickLids(d);d.raw=turned
 async function work(msg,f){if(busy)return;busy=true;say(msg);sync();try{await f()}catch(e){console.error(e);say(e.say||`처리하지 못했어요. ${e.message||''}`,true)}busy=false;sync();redraw()}
 
 /* 열기 */
-async function add(items){ /* items: {name, page, rot} 또는 {name, canvas} */
-  const me=++token,list=[];let miss=0;
-  for(const it of items.slice(0,MAXD)){
+async function readOne(it){
     const d={name:it.name,on:true,guides:new Set()};
     if(it.page){
       const vp=it.page.getViewport({scale:1,rotation:it.rot});Object.assign(d,{page:it.page,rot:it.rot,w:vp.width*25.4/72,h:vp.height*25.4/72,mm:true});
@@ -334,14 +336,18 @@ async function add(items){ /* items: {name, page, rot} 또는 {name, canvas} */
       const c=it.canvas,k=Math.min(1,maxTex/Math.max(c.width,c.height));d.src=c;if(k<1){d.src=mk(Math.round(c.width*k),Math.round(c.height*k));const x=d.src.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,d.src.width,d.src.height)}
       d.w=200;d.h=200*c.height/c.width;d.mm=false;Object.assign(d,rasterLines(d.src,d.w,d.h));
     }
-    d.L=detect(d);list.push(d);
-  }
+    d.L=detect(d);return d;
+}
+async function add(items){ /* items: {name, page, rot} 또는 {name, canvas} */
+  const me=++token,list=[];let miss=0;
+  for(const it of items.slice(0,MAXD))list.push(await readOne(it));
+  const tray=window.rrpFind&&list.some(d=>d.page&&window.rrpFind(d));
   const ok=list.find(d=>d.L);for(const d of list)if(!d.L){miss++;const s=ok&&Math.abs(ok.w-d.w)<2&&Math.abs(ok.h-d.h)<2;d.L=s?structuredClone(ok.L):guess(d);if(s)miss--}
   for(const d of ds)dispose(d);ds=list;cur=0;
   for(const d of ds){await rebuild(d,d.L.auto)}
   if(me!==token)return;
   setBird(false);q.copy(angle('iso'));goal=null;zoom=1;$('bxFold').value=100;$('bxNames').checked=true;mode=miss?'2d':'3d';
-  say(miss?`${miss===ds.length?'':'일부 시안에서 '}접는 선을 자동으로 찾지 못했어요. 빨간 선을 끌어 접는 자리에 맞춘 뒤 "3D 보기"를 누르세요.`:'접는 선을 찾아 상자로 접었어요. 마우스로 돌려 보세요. 어긋났으면 "면 맞추기"에서 고칠 수 있습니다.'+(items.length>MAXD?` (${MAXD}개까지만 열었어요.)`:''),!!miss);
+  say(miss?`${miss===ds.length?'':'일부 시안에서 '}접는 선을 자동으로 찾지 못했어요. 빨간 선을 끌어 접는 자리에 맞춘 뒤 "3D 보기"를 누르세요.`:'접는 선을 찾아 상자로 접었어요. 마우스로 돌려 보세요. 어긋났으면 "면 맞추기"에서 고칠 수 있습니다.'+(tray?' RRP 박스 전개도로 보이는 파일이 있어요. 위에서 "RRP 박스"를 눌러 넣어 주세요.':'')+(items.length>MAXD?` (${MAXD}개까지만 열었어요.)`:''),!!miss);
 }
 async function files(fs){
   fs=[...fs];if(!fs.length)return;
@@ -398,14 +404,14 @@ async function out(how){
 
 /* ---------- 조작 ---------- */
 let drag=null;
-view.addEventListener('pointerdown',e=>{drag=pos(e);goal=null;view.setPointerCapture(e.pointerId)});
+view.addEventListener('pointerdown',e=>{turnTo=null;drag=pos(e);goal=null;view.setPointerCapture(e.pointerId)});
 view.addEventListener('pointermove',e=>{if(!drag)return;level=false;const p=pos(e);q.premultiply(spin([0,1,0],(p[0]-drag[0])*.008)).premultiply(spin([1,0,0],(p[1]-drag[1])*.008)).normalize();drag=p;redraw()});
 for(const n of['pointerup','pointercancel'])view.addEventListener(n,()=>{drag=null});
 view.addEventListener('wheel',e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-e.deltaY*.0012),.4,6);redraw()},{passive:false});
 const on=(i,f,e='click')=>$(i).addEventListener(e,f);
 /* 화살표: 한 번 누르면 정한 각도만큼, 누르고 있으면 천천히 계속. 연달아 눌러도 각도가 정확히 쌓이도록 목표 각도에 더한다 */
 const AX={u:[-1,0,0],d:[1,0,0],l:[0,-1,0],r:[0,1,0],cc:[0,0,1],cw:[0,0,-1]};
-const nudge=(k,deg)=>{level=false;goal=spin(AX[k],deg*Math.PI/180).multiply(goal??q.clone()).normalize();redraw()};
+const nudge=(k,deg)=>{turnTo=null;level=false;goal=spin(AX[k],deg*Math.PI/180).multiply(goal??q.clone()).normalize();redraw()};
 for(const b of dlg.querySelectorAll('[data-nudge]')){
   const k=b.dataset.nudge;let wait=0,run=0;const stop=()=>{clearTimeout(wait);cancelAnimationFrame(run);wait=run=0};
   b.addEventListener('pointerdown',e=>{
@@ -418,7 +424,7 @@ for(const b of dlg.querySelectorAll('[data-nudge]')){
 dlg.addEventListener('keydown',e=>{const k={ArrowUp:'u',ArrowDown:'d',ArrowLeft:'l',ArrowRight:'r'}[e.key];if(!k||mode!=='3d'||!ds.length||e.target.matches('input,select'))return;e.preventDefault();nudge(k,e.shiftKey?1:+$('bxStep').value)});
 try{const v=localStorage.getItem('pdf-bxStep');if(v)$('bxStep').value=v}catch{}
 $('bxStep').addEventListener('change',()=>{try{localStorage.setItem('pdf-bxStep',$('bxStep').value)}catch{}});
-for(const b of dlg.querySelectorAll('[data-ang]'))b.addEventListener('click',()=>{const v=b.dataset.ang==='bird';setBird(v);if(v){high=14;play++;$('bxFold').value=100}goal=angle(b.dataset.ang);zoom=1;redraw()});
+for(const b of dlg.querySelectorAll('[data-ang]'))b.addEventListener('click',()=>{turnTo=null;const v=b.dataset.ang==='bird';setBird(v);if(v){high=14;play++;$('bxFold').value=100}goal=angle(b.dataset.ang);zoom=1;redraw()});
 for(const b of dlg.querySelectorAll('[data-side]'))b.addEventListener('click',()=>{side=b.dataset.side;for(const o of dlg.querySelectorAll('[data-side]'))o.setAttribute('aria-pressed',o===b);level=true;goal=angle('bird');redraw()});
 for(const b of dlg.querySelectorAll('[data-eye]')){const s=+b.dataset.eye;eye3d.hold(b,()=>setEye(eyeNow()+s*$('bxStep').value),d=>setEye(eyeNow()+s*d*24,true))}
 on('bxThick',()=>{$('bxThickV').textContent=$('bxThick').value+'%';redraw()},'input');on('bxRef',redraw,'change');
@@ -427,7 +433,7 @@ const load=fs=>{app.boxName=fs[0]?.name.replace(/\.[^.]+$/,'');return files(fs)}
 on('bxFile',e=>{const f=[...e.target.files];e.target.value='';if(f.length)load(f)},'change');on('bxDemo',()=>{app.boxName='예시';demo()});
 on('bxT3',()=>{mode='3d';sync();redraw()});on('bxT2',()=>{mode='2d';sync();redraw()});
 on('bxFold',redraw,'input');
-let play=0;on('bxPlay',()=>{const me=++play,a=performance.now(),go=()=>{if(me!==play||!dlg.open)return;const t=Math.min(1,(performance.now()-a)/3200);$('bxFold').value=t*100;redraw();if(t<1)requestAnimationFrame(go)};if(matchMedia('(prefers-reduced-motion:reduce)').matches){$('bxFold').value=+$('bxFold').value<50?100:0;return redraw()}go()});on('bxFold',()=>{play++},'pointerdown');
+let play=0,turnTo=null;on('bxPlay',()=>{const me=++play,to=turnTo??(goal??q).clone(),from=angle('front'),a=performance.now(),go=()=>{if(me!==play||!dlg.open){if(me===play)turnTo=null;return}const n=performance.now()-a,t=clamp((n-900)/3600,0,1);$('bxFold').value=t*100;if(turnTo)q.copy(from).slerp(to,ease(t,.12,.85));redraw();if(t<1)requestAnimationFrame(go);else turnTo=null};goal=null;turnTo=to;zoom=1;if(matchMedia('(prefers-reduced-motion:reduce)').matches){turnTo=null;$('bxFold').value=+$('bxFold').value<50?100:0;return redraw()}go()});on('bxFold',()=>{play++;turnTo=null},'pointerdown');
 on('bxHide',()=>work('그림을 다시 만드는 중…',async()=>{await all(d=>rebuild(d,false));say($('bxHide').checked?'칼선과 안내선을 숨겼어요.':'칼선과 안내선을 표시했어요.')}),'change');
 for(const i of['bxBg','bxColor','bxShadow','bxNames'])on(i,()=>{sync();redraw()},'input');
 for(const k of['L','R'])on('bxLid'+k,()=>{const L=ds[cur].L;L.lid[k]=L.lid[k]===L.front?L.front+2:L.front;model(ds[cur]);sync();redraw()});
@@ -439,8 +445,8 @@ for(const i of['bxW','bxH','bxD'])on(i,()=>{
   L.y=[L.y[0]];for(const x of s)L.y.push(L.y.at(-1)+x*k);L.panels.forEach((p,n)=>{const a=p.L&&p.xL-p.L.x,b=p.R&&p.R.x-p.xR;p.xL=mid-v[0]*k/2;p.xR=mid+v[0]*k/2;for(const[f,x]of[[p.L,p.xL-a],[p.R,p.xR+b]])if(f){f.x=x;f.a=L.y[n]+2;f.b=L.y[n+1]-2}});model(d);sync();redraw();
 },'change');
 on('bxPng',()=>out('png'));on('bxPdf',()=>out('pdf'));
-const shut=()=>{play++;token++;for(const d of ds)dispose(d);ds=[];mode='3d';$('bxName').textContent='';say('');dlg.close();window.view3d.tube.clear()};
-on('bxClose',()=>{if(!busy)shut()});dlg.addEventListener('cancel',e=>{e.preventDefault();if(!busy)shut()});
+const shut=()=>{play++;token++;for(const d of ds)dispose(d);ds=[];mode='3d';$('bxName').textContent='';say('');dlg.close();view3d.tube.clear();view3d.rrp.clear()};
+on('bxClose',()=>{if(!busy)shut()});dlg.addEventListener('cancel',e=>{if(e.target!==dlg)return;e.preventDefault();if(!busy)shut()});
 dlg.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();$('board').classList.remove('over');const f=[...e.dataTransfer.files];if(f.length&&!busy)load(f)});
 addEventListener('resize',()=>{if(dlg.open)redraw()});
 const enter=async()=>{
@@ -452,5 +458,9 @@ const enter=async()=>{
     await add(items);
   });
 };
+/* RRP 박스가 단상자를 읽을 때 쓰는 도구. 모형은 이 화면의 것과 따로 만든다 */
+window.boxKit={levels,readLines,
+  async ready(){await app.script('three.min.js');return start3d()},
+  async read(it){const d=await readOne(it);if(!d.L)return null;await rebuild(d,d.L.auto);for(const j of d.model.joints)j(1);return d},dispose};
 (window.view3d??={}).box={enter,leave:()=>{play++;dlg.close()},busy:()=>busy,clear:()=>{play++;for(const d of ds)dispose(d);ds=[];mode='3d';say('')}};
 }

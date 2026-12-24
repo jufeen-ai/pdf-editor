@@ -270,8 +270,8 @@ for(const b of dlg.querySelectorAll('[data-eye]')){const s=+b.dataset.eye;eye3d.
 for(const b of dlg.querySelectorAll('[data-nudge]'))b.addEventListener('click',()=>nudge(b.dataset.nudge,+$('step').value));
 dlg.addEventListener('keydown',e=>{const k={ArrowUp:'u',ArrowDown:'d',ArrowLeft:'l',ArrowRight:'r'}[e.key];if(!k||!D||mode!=='3d'||e.target.matches('input,select'))return;e.preventDefault();nudge(k,e.shiftKey?1:+$('step').value)});
 addEventListener('resize',()=>{if(dlg.open)redraw()});
-const clear=()=>{lift();if(rootG){rootG.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});rootG=null}pose=null;level=false;lk=0;floor=null;for(const b of dlg.querySelectorAll('[data-pose]'))b.setAttribute('aria-pressed',false);D=null;art=null;pages=[];mode='3d';say('')},shut=()=>{if(busy)return;clear();dlg.close();window.view3d.box.clear()};
-on('close',shut);dlg.addEventListener('cancel',e=>{e.preventDefault();shut()});
+const clear=()=>{lift();if(rootG){rootG.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});rootG=null}pose=null;level=false;lk=0;floor=null;for(const b of dlg.querySelectorAll('[data-pose]'))b.setAttribute('aria-pressed',false);D=null;art=null;pages=[];mode='3d';say('')},shut=()=>{if(busy)return;clear();dlg.close();view3d.box.clear();view3d.rrp.clear()};
+on('close',shut);dlg.addEventListener('cancel',e=>{if(e.target!==dlg)return;e.preventDefault();shut()});
 const enter=async()=>{
   dlg.showModal();sync();if(D)return redraw();
   if(!ren){

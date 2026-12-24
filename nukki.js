@@ -326,7 +326,7 @@ on('nkIn',()=>zoom(1.4));on('nkOut',()=>zoom(1/1.4));on('nkFit',home);
 for(const i of['nkBg','nkColor','nkGhost'])on(i,()=>{sync();redraw()},'input');
 on('nkPng',()=>out('png'));on('nkPdf',()=>out('pdf'));
 on('nkKeep',()=>{$('nkAsk').hidden=true;after=null});on('nkGo',()=>{const f=after;$('nkAsk').hidden=true;after=null;dirty=false;f?.()});
-dlg.addEventListener('cancel',e=>{e.preventDefault();if(!$('nkAsk').hidden)$('nkKeep').click();else if(cur||shapes.length){unselect();say('선택을 취소했어요.')}else close()});
+dlg.addEventListener('cancel',e=>{if(e.target!==dlg)return;e.preventDefault();if(!$('nkAsk').hidden)$('nkKeep').click();else if(cur||shapes.length){unselect();say('선택을 취소했어요.')}else close()});
 dlg.addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();if((e.ctrlKey||e.metaKey)&&(k==='z'||k==='y')){e.preventDefault();k==='y'||e.shiftKey?redo():cur?dropPoint():undo()}
   else if((e.key==='Backspace'||e.key==='Delete')&&(cur||active)){e.preventDefault();dropPoint()}

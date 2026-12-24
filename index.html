@@ -40,7 +40,7 @@ h1{margin:0;font:800 25px/1.1 Archivo,"Noto Sans KR",sans-serif;font-stretch:112
   <input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple hidden aria-label="PDF 또는 이미지 파일 선택">
   <p id="notice" role="alert" hidden></p>
 </header>
-<small id="ver">버전 2026-12-24.9</small>
+<small id="ver">버전 2026-12-24.10</small>
 
 <style>
 .bar{grid-area:bar;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line)}
@@ -239,11 +239,11 @@ dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
 @media(max-width:680px){#bx[open]{grid-template:auto minmax(0,1fr) minmax(0,44%)/minmax(0,1fr)}#bxSide{border:0;border-top:4px solid var(--ink)}}
 </style>
 <dialog id="bx" aria-labelledby="bxT">
-  <div class="dbar"><b id="bxT">3D 이미지 앱</b><div class="seg" role="group" aria-label="3D로 만들 포장"><button data-go="box" aria-pressed="true">상자</button><button data-go="tube" aria-pressed="false">튜브</button></div><span id="bxName"></span><button id="bxOpen">전개도 열기</button><button id="bxClose">닫기</button></div>
+  <div class="dbar"><b id="bxT">3D 이미지 앱</b><div class="seg" role="group" aria-label="3D로 만들 포장"><button data-go="box" aria-pressed="true">단상자</button><button data-go="tube" aria-pressed="false">튜브</button><button data-go="rrp" aria-pressed="false">RRP 박스</button></div><span id="bxName"></span><button id="bxOpen">전개도 열기</button><button id="bxClose">닫기</button></div>
   <div id="bxStage"><canvas id="bxView" hidden aria-label="3D 상자. 끌어서 돌리고 휠로 확대"></canvas><canvas id="bxFlat" hidden aria-label="전개도와 접는 선"></canvas><div id="bxTags"></div>
     <div id="bxNudge" hidden><button data-nudge="u" aria-label="위로 돌리기" title="위로 돌리기">▲</button><button data-nudge="d" aria-label="아래로 돌리기" title="아래로 돌리기">▼</button><button data-nudge="l" aria-label="왼쪽으로 돌리기" title="왼쪽으로 돌리기">◀</button><button data-nudge="r" aria-label="오른쪽으로 돌리기" title="오른쪽으로 돌리기">▶</button><button data-nudge="cc" aria-label="왼쪽으로 기울이기" title="왼쪽으로 기울이기">↺</button><button data-nudge="cw" aria-label="오른쪽으로 기울이기" title="오른쪽으로 기울이기">↻</button></div>
     <div class="eye" id="bxEye" role="group" aria-label="눈높이" hidden><b>눈높이</b><output></output><button data-eye="1" aria-label="눈높이 올리기" title="눈높이 올리기: 상자은 그대로 두고 더 위에서 봅니다">▲</button><button data-eye="-1" aria-label="눈높이 내리기" title="눈높이 내리기: 상자은 그대로 두고 더 낮은 데서 봅니다">▼</button></div>
-    <div id="bxEmpty"><h2>상자 전개도를<br>여기에 끌어다 놓으세요</h2><p>PDF, JPG, PNG, WEBP. 시안이 여러 개면 여러 쪽짜리 PDF나 여러 파일을 함께 넣어 비교할 수 있습니다. 파일은 PC 안에서만 처리됩니다.</p><button class="go" id="bxOpen2">전개도 열기</button><button id="bxDemo">예시로 해보기</button></div>
+    <div id="bxEmpty"><h2>단상자 전개도를<br>여기에 끌어다 놓으세요</h2><p>PDF, JPG, PNG, WEBP. 시안이 여러 개면 여러 쪽짜리 PDF나 여러 파일을 함께 넣어 비교할 수 있습니다. 파일은 PC 안에서만 처리됩니다.</p><button class="go" id="bxOpen2">전개도 열기</button><button id="bxDemo">예시로 해보기</button></div>
   </div>
   <div id="bxSide"><div id="bxTools">
     <div class="two"><button id="bxT3" data-need>3D 보기</button><button id="bxT2" data-need>면 맞추기</button></div>
@@ -281,13 +281,13 @@ dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
 #tu-p3,#tu-p2{gap:14px}#tu-sidebar button{padding:0 8px}#tu-sidebar button[aria-pressed=true]{border-color:var(--red);box-shadow:inset 0 0 0 2px var(--red);font-weight:700}#tu-sidebar .go{min-height:50px}#tu-sidebar input[type=range]{width:100%;height:32px}#tu-sidebar input[type=color]{width:100%;height:42px;padding:2px;border:1px solid var(--line);background:var(--bg)}
 #tu-caps,#tu-fins{display:grid;grid-template-columns:1fr 1fr;gap:8px}#tu-caps button{padding:4px 4px 7px;display:grid;justify-items:center;font-size:14px;white-space:normal}#tu-caps canvas{width:120px;height:84px}#tu-fins button{display:flex;align-items:center;gap:8px;font-size:15px}#tu-fins i{width:24px;height:24px;border-radius:50%;border:1px solid var(--line);flex:none}
 .eye{position:absolute;right:10px;bottom:10px;width:112px;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;background:var(--bg);border:1px solid var(--line);text-align:center;font-size:14px}.eye[hidden]{display:none}.eye b,.eye output{grid-column:1/-1;line-height:1.2}.eye output{font-size:13px;color:var(--soft)}.eye button{height:44px;min-height:0;padding:0;touch-action:none;user-select:none}.eye button:active{background:var(--red);color:#fff}
-.seg{display:flex}.seg button{min-width:76px;border-radius:0}.seg button+button{margin-left:-1px}.seg button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:700}
+.seg{display:flex}.seg button{min-width:76px;padding:0 12px;border-radius:0}.seg button+button{margin-left:-1px}.seg button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:700}
 #tu-chips i{width:26px;height:6px;flex:none}
 #tu-msg{margin:0;font-size:14px}#tu-msg.bad{color:var(--redtext);font-weight:500}
 @media(max-width:680px){#tu[open]{grid-template:auto minmax(0,1fr) minmax(0,44%)/minmax(0,1fr)}#tu-sidebar{border:0;border-top:4px solid var(--ink)}}
 </style>
 <dialog id="tu" aria-labelledby="tu-title">
-  <div class="dbar"><b id="tu-title">3D 이미지 앱</b><div class="seg" role="group" aria-label="3D로 만들 포장"><button data-go="box" aria-pressed="false">상자</button><button data-go="tube" aria-pressed="true">튜브</button></div><span id="tu-info"></span><button id="tu-openBtn">튜브 시안 열기</button><button id="tu-close">닫기</button></div>
+  <div class="dbar"><b id="tu-title">3D 이미지 앱</b><div class="seg" role="group" aria-label="3D로 만들 포장"><button data-go="box" aria-pressed="false">단상자</button><button data-go="tube" aria-pressed="true">튜브</button><button data-go="rrp" aria-pressed="false">RRP 박스</button></div><span id="tu-info"></span><button id="tu-openBtn">튜브 시안 열기</button><button id="tu-close">닫기</button></div>
   <div id="tu-stage"><canvas id="tu-view" hidden aria-label="튜브 3D 모형. 끌어서 돌리고 휠로 확대"></canvas><canvas id="tu-flat" hidden aria-label="펼친 시안과 앞뒤 중앙선"></canvas>
     <div id="tu-nudge" hidden><button data-nudge="u" aria-label="위로 돌리기">▲</button><button data-nudge="d" aria-label="아래로 돌리기">▼</button><button data-nudge="l" aria-label="왼쪽으로 돌리기">◀</button><button data-nudge="r" aria-label="오른쪽으로 돌리기">▶</button><button data-nudge="cc" aria-label="왼쪽으로 기울이기">↺</button><button data-nudge="cw" aria-label="오른쪽으로 기울이기">↻</button></div>
     <div class="eye" id="tu-eye" role="group" aria-label="눈높이" hidden><b>눈높이</b><output></output><button data-eye="1" aria-label="눈높이 올리기" title="눈높이 올리기: 튜브은 그대로 두고 더 위에서 봅니다">▲</button><button data-eye="-1" aria-label="눈높이 내리기" title="눈높이 내리기: 튜브은 그대로 두고 더 낮은 데서 봅니다">▼</button></div>
@@ -319,17 +319,47 @@ dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
   <input id="tu-file" type="file" accept=".pdf" hidden aria-label="튜브 시안 PDF 선택">
 </dialog>
 
-<script src="pdf.min.js?v=20261224.9"></script>
-<script src="pdf-lib.min.js?v=20261224.9"></script>
-<script src="jszip.min.js?v=20261224.9"></script>
+<style>
+#rrp{width:98vw;max-width:none;height:96vh}#rrp[open]{grid-template:auto minmax(0,1fr)/minmax(0,1fr) 320px}#rrp .dbar{grid-column:1/-1;border-bottom:1px solid var(--line)}#rrp .dbar b{margin:0}#rrp-info{color:var(--soft);font-size:14px;margin-right:auto}
+#rrp-stage{position:relative;overflow:hidden}#rrp-view{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#rrp-nudge button{position:absolute;width:48px;height:48px;min-height:0;padding:0;font-size:18px;line-height:1}#rrp-nudge [data-nudge=cc],#rrp-nudge [data-nudge=cw]{font-size:24px}
+#rrp-empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:20px}#rrp-empty h2{margin:0;font-size:clamp(22px,3vw,32px);line-height:1.25}#rrp-empty p{margin:0;max-width:30em}
+#rrp-side{background:var(--bg);border-left:1px solid var(--line);display:grid;grid-template-rows:minmax(0,1fr) auto}#rrp .tools,#rrp .foot{padding:14px 16px;display:grid;gap:14px;align-content:start}#rrp .tools{overflow-y:auto}#rrp .foot{border-top:1px solid var(--line);gap:8px}
+#rrp-side button{padding:0 8px}#rrp-side button[aria-pressed=true]{border-color:var(--red);box-shadow:inset 0 0 0 2px var(--red);font-weight:700}#rrp-side .go{min-height:50px}#rrp-side select,#rrp-side input[type=number]{width:100%}
+.slot{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 10px;border:1px solid var(--line)}.slot span{font-size:14px;color:var(--soft);overflow-wrap:anywhere}.slot button{grid-area:1/2/3/3}.slot.need{border:2px solid var(--red)}.slot.need span{color:var(--ink)}
+#rrp-msg{margin:0;font-size:14px;overflow-wrap:anywhere}#rrp-msg.bad{color:var(--redtext);font-weight:500}
+@media(max-width:680px){#rrp[open]{grid-template:auto minmax(0,1fr) minmax(0,44%)/minmax(0,1fr)}#rrp-side{border:0;border-top:4px solid var(--ink)}}
+</style>
+<dialog id="rrp" aria-labelledby="rrp-title">
+  <div class="dbar"><b id="rrp-title">3D 이미지 앱</b><div class="seg" role="group" aria-label="3D로 만들 포장"><button data-go="box" aria-pressed="false">단상자</button><button data-go="tube" aria-pressed="false">튜브</button><button data-go="rrp" aria-pressed="true">RRP 박스</button></div><span id="rrp-info"></span><button id="rrp-open">전개도 열기</button><button id="rrp-close">닫기</button></div>
+  <div id="rrp-stage"><canvas id="rrp-view" hidden aria-label="RRP 박스 3D 모형. 끌어서 돌리고 휠로 확대"></canvas>
+    <div id="rrp-nudge" hidden><button data-nudge="u" aria-label="위로 돌리기">▲</button><button data-nudge="d" aria-label="아래로 돌리기">▼</button><button data-nudge="l" aria-label="왼쪽으로 돌리기">◀</button><button data-nudge="r" aria-label="오른쪽으로 돌리기">▶</button><button data-nudge="cc" aria-label="왼쪽으로 기울이기">↺</button><button data-nudge="cw" aria-label="오른쪽으로 기울이기">↻</button></div>
+    <div class="eye" id="rrp-eye" role="group" aria-label="눈높이" hidden><b>눈높이</b><output></output><button data-eye="1" aria-label="눈높이 올리기" title="눈높이 올리기: 박스는 그대로 두고 더 위에서 봅니다">▲</button><button data-eye="-1" aria-label="눈높이 내리기" title="눈높이 내리기: 박스는 그대로 두고 더 낮은 데서 봅니다">▼</button></div>
+    <div id="rrp-empty"><h2>RRP 박스와 단상자 전개도를<br>함께 끌어다 놓으세요</h2><p>두 PDF를 한꺼번에 넣으면 자동으로 구분합니다. 앞면의 뜯는 선이 점선으로 그려진 RRP 전개도가 필요합니다. 파일은 PC 안에서만 처리됩니다.</p><button class="go" id="rrp-open2">전개도 열기</button></div>
+  </div>
+  <div id="rrp-side"><div class="tools">
+    <div class="two"><button data-state="closed" data-need>닫힌 모습</button><button data-state="open" data-need>진열 모습</button></div>
+    <div class="slot" id="rrp-sBox"><b>RRP 박스</b><span></span><button data-pick>열기</button></div>
+    <div class="slot" id="rrp-sUnit"><b>단상자</b><span></span><button data-pick>열기</button></div>
+    <div id="rrp-pack"><label class="lab" for="rrp-way">단상자 놓는 방향</label><select id="rrp-way" data-unit><option value="cw">세워서, 위에서 아래로 읽기</option><option value="ccw">세워서, 아래에서 위로 읽기</option><option value="flat">전개도 방향 그대로</option></select>
+      <div class="three" style="margin-top:10px"><label>가로<input id="rrp-nx" type="number" min="1" data-unit></label><label>앞뒤<input id="rrp-nz" type="number" min="1" data-unit></label><label>층<input id="rrp-ny" type="number" min="1" data-unit></label></div><p class="note" id="rrp-cnt"></p></div>
+    <div><span class="lab">보는 각도</span><div class="two"><button data-ang="right" data-need>오른쪽 비스듬히</button><button data-ang="left" data-need>왼쪽 비스듬히</button><button data-ang="front" data-need>앞면</button><button data-ang="back" data-need>뒷면</button></div></div>
+    <div><label class="lab" for="rrp-step">화살표로 움직이는 간격</label><select id="rrp-step"><option value="1">1도</option><option value="5" selected>5도</option><option value="15">15도</option></select></div>
+    <div><label class="lab" for="rrp-bg">배경</label><select id="rrp-bg"><option value="none">투명</option><option value="white">흰색</option><option value="#d9dde1">회색</option></select><label class="opt"><input type="checkbox" id="rrp-shadow" checked><span>그림자</span></label><label class="opt"><input type="checkbox" id="rrp-marks" checked><span>닫힌 모습에 뜯는 선 표시</span></label></div>
+  </div><div class="foot"><p id="rrp-msg" role="status" aria-live="polite"></p><button class="go" id="rrp-png" data-need>PNG로 저장</button><button id="rrp-both" data-need>닫힌 모습과 진열 모습 함께 저장 (ZIP)</button><button id="rrp-pdf" data-need>PDF에 두 장 추가</button></div></div>
+  <input id="rrp-file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple hidden aria-label="RRP 박스와 단상자 전개도 선택">
+</dialog>
+
+<script src="pdf.min.js?v=20261224.10"></script>
+<script src="pdf-lib.min.js?v=20261224.10"></script>
+<script src="jszip.min.js?v=20261224.10"></script>
 <script>
 {
 const $=i=>document.getElementById(i),J=window.pdfjsLib,L=window.PDFLib;
-J.GlobalWorkerOptions.workerSrc='pdf.worker.min.js?v=20261224.9';
+J.GlobalWorkerOptions.workerSrc='pdf.worker.min.js?v=20261224.10';
 
 /* 한글 글꼴 표와 기본 글꼴은 필요한 문서를 열 때만 불러온다 */
 const loaded={};
-const script=src=>loaded[src]??=new Promise((ok,no)=>{const s=document.createElement('script');s.src=src+'?v=20261224.9';s.onload=ok;s.onerror=no;document.head.append(s)});
+const script=src=>loaded[src]??=new Promise((ok,no)=>{const s=document.createElement('script');s.src=src+'?v=20261224.10';s.onload=ok;s.onerror=no;document.head.append(s)});
 const bytes=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
 class CMaps{async fetch({name}){await script('cmaps.js');return{cMapData:bytes(self.PDF_CMAPS[name+'.bcmap']),compressionType:J.CMapCompressionType.BINARY}}}
 class Fonts{async fetch({filename}){await script('stdfonts.js');return bytes(self.PDF_FONTS[filename])}}
@@ -792,13 +822,14 @@ window.pdfApp={deliver,why,open,picked,pageCanvas,load,script};
 sync();
 }
 </script>
-<script src="nukki.js?v=20261224.9"></script>
-<script src="box.js?v=20261224.9"></script>
-<script src="tube.js?v=20261224.9"></script>
+<script src="nukki.js?v=20261224.10"></script>
+<script src="box.js?v=20261224.10"></script>
+<script src="tube.js?v=20261224.10"></script>
+<script src="rrp.js?v=20261224.10"></script>
 <script>
 {
-/* 3D 이미지 앱: 상자와 튜브 화면을 오간다. 오가는 동안 각자 하던 작업은 남고, 닫으면 둘 다 비운다 */
-const V=window.view3d;let now='box';try{if(localStorage.getItem('pdf-3d')==='tube')now='tube'}catch{}
+/* 3D 이미지 앱: 단상자, 튜브, RRP 박스 화면을 오간다. 오가는 동안 각자 하던 작업은 남고, 닫으면 모두 비운다 */
+const V=window.view3d;let now='box';try{const s=localStorage.getItem('pdf-3d');if(V[s])now=s}catch{}
 document.getElementById('open3d').addEventListener('click',()=>V[now].enter());
 for(const b of document.querySelectorAll('[data-go]'))b.addEventListener('click',()=>{
   const k=b.dataset.go;if(k===now||V[now].busy())return;V[now].leave();now=k;try{localStorage.setItem('pdf-3d',k)}catch{}V[k].enter();
