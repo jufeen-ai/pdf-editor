@@ -69,12 +69,8 @@ function flatten(){
 /* ---------- 재질 ---------- */
 const VS=`attribute vec2 mm;attribute float seal;varying vec2 vUv,vM;varying vec3 vN;varying vec3 vP,vA;varying float vS,vY;void main(){vA=normalMatrix*vec3(0.,1.,0.);vUv=uv;vM=mm;vS=seal;vY=abs(normal.y);vN=normalMatrix*normal;vec4 p=modelViewMatrix*vec4(position,1.);vP=p.xyz;gl_Position=projectionMatrix*p;}`;
 const FS=`uniform sampler2D map;uniform float useMap,gloss,metal,ribs,groove;uniform vec3 color;varying vec2 vUv,vM;varying vec3 vN,vP,vA;varying float vS,vY;
-/* 금속 광택: 팁 둘레를 따라 정해 둔 밝기 띠. x는 보이는 폭에서의 위치(-1~1, 양수가 조명 쪽)라 각도를 바꿔도 빛줄기가 길이 방향으로 유지된다 */
-float bell(float x,float w){return exp(-x*x/(w*w));}
-vec2 sheen(float x){
-  /* 실제 은색 팁 사진에서 읽은 배열. 조명 쪽부터 얇은 밝은 테두리, 진한 띠, 흰 빛줄기, 가는 어두운 선 둘, 넓고 밝은 면 */
-  float v=.56;v=mix(v,0.80,smoothstep(-1.00,-0.95,x));v=mix(v,0.88,smoothstep(-0.95,-0.86,x));v=mix(v,0.85,smoothstep(-0.60,-0.30,x));v=mix(v,0.42,smoothstep(-0.25,-0.19,x));v=mix(v,0.66,smoothstep(-0.14,-0.07,x));v=mix(v,0.62,smoothstep(0.03,0.12,x));v=mix(v,0.47,smoothstep(0.13,0.19,x));v=mix(v,0.88,smoothstep(0.25,0.34,x));v=mix(v,0.99,smoothstep(0.36,0.42,x));v=mix(v,0.50,smoothstep(0.55,0.65,x));v=mix(v,0.43,smoothstep(0.68,0.78,x));v=mix(v,0.80,smoothstep(0.84,0.91,x));v=mix(v,0.66,smoothstep(0.96,1.00,x));
-  return vec2(pow(v,2.2),smoothstep(.34,.43,x)*(1.-smoothstep(.52,.61,x)));}
+/* 금속 광택: 실제 은색 팁 사진에서 읽은 색 배열(LUT)을 팁 둘레에 입힌다. x는 보이는 폭에서의 위치(-1~1, 양수가 조명 쪽)라 각도를 바꿔도 빛줄기가 길이 방향으로 유지된다 */
+uniform sampler2D lut;vec3 sheen(float x){return pow(texture2D(lut,vec2(.0078+.9844*(.5+.5*clamp(x,-1.,1.)),clamp((37.-vM.y)/37.,.125,.875))).rgb,vec3(2.2));}
 float sb(float x,float a,float b,float e){return smoothstep(a-e,a+e,x)-smoothstep(b-e,b+e,x);}
 void main(){
   vec3 n=normalize(vN),e=normalize(-vP),l=normalize(vec3(-.25,.78,.62));if(dot(n,e)<0.)n=-n;
@@ -85,14 +81,17 @@ void main(){
   if(groove>0.){s*=1.-.45*exp(-pow((vM.y-groove)/.22,2.));}
   vec3 c=color;if(useMap>.5)c*=texture2D(map,vUv).rgb;
   if(metal>.5){vec3 a=normalize(vA),t=cross(a,e);float q=length(t);t/=max(q,.001);float x=dot(n,t),w=.5+.5*clamp(dot(t,l)*4.,-1.,1.);
-    vec2 m=mix(sheen(-x),sheen(x),w),p=vec2(mix(.36,.88,smoothstep(-.2,1.,f)),0.);
+    vec3 m=mix(sheen(-x),sheen(x),w),p=mix(vec3(.30,.29,.28),vec3(.80,.82,.82),smoothstep(-.3,1.,f));
     /* 끝면처럼 축을 향한 면과, 팁을 정면으로 볼 때는 부드러운 명암으로 */
-    m=mix(p,m,smoothstep(.12,.5,q)*(1.-smoothstep(.55,.9,abs(dot(n,a)))));if(groove>0.)m*=s;c=pow(c,vec3(1.+.45*(1.-smoothstep(.15,.75,m.x))))*m.x+.22*m.y*mix(vec3(1.),color,.2);}
+    m=mix(p,m,smoothstep(.12,.5,q)*(1.-smoothstep(.55,.9,abs(dot(n,a)))));if(groove>0.){float r=vM.y-groove;m*=1.-.35*exp(-pow((r+.55)/.25,2.));m=mix(m,vec3(.93),.85*exp(-pow(r/.3,2.)));}
+    /* 색 있는 금속은 어두운 곳일수록 색이 진해진다 */
+    float y=dot(m,vec3(.3,.6,.1));c=pow(c,vec3(1.+.4*(1.-smoothstep(.1,.6,y))))*m*1.04;c=mix(c,vec3(1.),.35*smoothstep(.86,1.,y));}
   else{c*=pow(s,2.2);vec3 h=normalize(l+e);c+=gloss*(.5*pow(max(dot(n,h),0.),60.)+.25*sb(reflect(-e,n).y,.62,.9,.08));}
   gl_FragColor=vec4(clamp(c,0.,1.),1.);
   #include <encodings_fragment>
 }`;
-const mat=o=>new T.ShaderMaterial({vertexShader:VS,fragmentShader:FS,side:o.side??T.FrontSide,uniforms:{map:{value:o.tex??null},useMap:{value:o.tex?1:0},color:{value:new T.Color(o.color??'#fff').convertSRGBToLinear()},gloss:{value:o.gloss??0},metal:{value:o.metal?1:0},ribs:{value:o.ribs??0},groove:{value:o.groove??0}}});
+const LUT='d4d0cdd1d1d1d0d4d5d3d8d9d5dadbd6dbdcd7dbdcd7dadbd7dadbd8dadbd8dbdbd8dbdbd8dbdbd8dbdbd7dbdbd7dbdbd6dadad7dadbd8dbdbdadcdddfe1e1e6e8e8edefefeaebebd5d6d5b3b2b1918f8d807c7a85817d9b9793b7b3afcecbc8dcdbd8dededbd2d3d0bec0beb1b2b1b3b4b4c6c7c7dfe0e0f0f1f2f5f7f9f3f6faf2f7faf6f9fcf8fafcf2f4f6e2e4e5c9cccbafb3b09b9f9990928b8b8a8287837b837d74807a7186807796928aacaba5bfbfbec4c7c8bec3c6b5babdb0b5b8dadbdcd4d6d8d1d5d6d2d7d8d4dadbd6dbddd6dcddd6dcddd6dcdcd6dcdcd6dcdcd6dddcd6dddbd6dddbd7dddcd7dddcd8dcdcd8dddcdadddddcdfdfdfe2e2e6e8e9edeff0eceeeed6d6d6adacab85838175747182817e9d9c99b6b5b1c6c5c1cbcac6c3c2beb3b3afa8a8a3adada9c2c2bfdededcf3f3f3fcfcfcfcfcfcfafafbfcfcfcfefefefefefef8f9f9eaebead3d5d2babbb6a5a59d96948b8d897f878076837c7188807799948db4b2aecbcccbd4d7d7cfd3d4c6cbccc2c4c4c6c1bfcaced0c9cecfcfd4d5d5dadcd7ddded7ddded7ddded7ddddd7ddddd7ddddd7ddddd7dcddd7dcdcd7dcdcd7dcdcd7dddcd7dddcd8dfdddbe1dfdfe4e2e3e6e5e7eaeaeef1f0edefefd3d4d4a1a1a17473726b6866837e7ca29b97b4aea9bbb7b1b6b5afa8a9a39798908f8f859a9a8fb7b7aedadbd6f4f5f3fdfdfdfcfcfcf8f9f9f8f9f9fbfcfcf8f8f8e6e6e5cbcbc7b1b0aa9f9d949591888f8b808b847a847c727c73697b71678d867daeaca6cbcdcbd5dadacfd5d6c5cbccbec4c5c2c6c6bbc1c2ccd2d3d7dcdedadfe1dae0e0dadfe0dadfe0d9dfe0d9dfe0d9dfe0d9dfdfd9dfdfd9dfdfd9dfdfd9dfdfd9dfdfdae0e0dce2e1e0e4e3e4e6e5e7e8e8eaebebeff1f1eef0f1d0d1d29393946665646f6b69948e8ab0aaa5b7b3aeaba9a496968f82837b77776d76766b8182779a9c93bdc0bae0e3e0f7f8f8fdfefefefefefefefefdfdfdf2f2f1dadbd8c0c0baabaaa09d998d958e828e867a8a8176867d727f766b776d637c736a97918bbcbbb8d2d6d6d3d8dacacfd1c1c6c8bec3c5';let lutTex=null;const lut=()=>{if(!lutTex){const d=new Uint8Array(1024);for(let i=0;i<256;i++){for(let c=0;c<3;c++)d[i*4+c]=parseInt(LUT.substr(i*6+c*2,2),16);d[i*4+3]=255}lutTex=new T.DataTexture(d,64,4);lutTex.minFilter=lutTex.magFilter=T.LinearFilter;lutTex.needsUpdate=true}return lutTex};
+const mat=o=>new T.ShaderMaterial({vertexShader:VS,fragmentShader:FS,side:o.side??T.FrontSide,uniforms:{lut:{value:lut()},map:{value:o.tex??null},useMap:{value:o.tex?1:0},color:{value:new T.Color(o.color??'#fff').convertSRGBToLinear()},gloss:{value:o.gloss??0},metal:{value:o.metal?1:0},ribs:{value:o.ribs??0},groove:{value:o.groove??0}}});
 function grid(nu,nv,at){
   const P=[],N=[],U=[],S=[],M=[],I=[];for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){const o=at(i,j);P.push(...o.p);N.push(...(o.n??[0,0,1]));U.push(...(o.uv??[0,0]));S.push(o.seal?1:0);M.push(...o.mm)}
   for(let j=0;j<nv;j++)for(let i=0;i<nu;i++){const a=j*(nu+1)+i,b=a+1,c=a+nu+1,d=c+1;I.push(a,c,b,b,c,d)}
@@ -108,12 +107,12 @@ const arc=(cx,cy,r,a,b,n=6)=>Array.from({length:n+1},(_,k)=>{const t=a+(b-a)*k/n
 /* ---------- 팁 샘플. y=0이 튜브 어깨, 아래로 내려간다. R은 튜브 반지름 ---------- */
 const CAPS={
   short:{name:'짧은 원뿔형',make:(R,o)=>[lathe([[R*.68,0],[R*.70,-.5],...arc(R*.5-1.2,-20+1.2,1.2,0,-Q),[0,-20]],{...o,ribs:o.metal?0:48})],len:20},
-  cone:{name:'긴 원뿔형',make:(R,o)=>[lathe([[R*.71,0],[R*.725,-.4],[R*.705,-7.2],[R*.67,-7.5],[R*.67,-7.9],[R*.70,-8.2],...arc(R*.41-1.1,-37+1.1,1.1,0,-Q),[0,-37]],o)],len:37},
+  cone:{name:'긴 원뿔형',make:(R,o)=>[lathe([[R*.755,0],[R*.76,-.3],[R*.715,-2.6],[R*.685,-5],[R*.665,-7.2],[R*.64,-7.45],[R*.64,-7.75],[R*.655,-8],[R*.60,-13],[R*.545,-19],[R*.49,-26],...arc(R*.42-1.1,-36+1.1,1.1,0,-Q),[0,-36]],o.metal?{...o,groove:7.6}:o)],len:36},
   screw:{name:'돌림형',make:(R,o)=>[lathe([[R*.66,0],[R*.68,-.4],...arc(R*.68-1,-15+1,1,0,-Q),[0,-15]],{...o,ribs:44})],len:15},
   stand:{name:'세우는 넓은 캡',make:(R,o)=>[lathe([[R*.96,.6],[R*.985,0],...arc(R*.985-1.4,-24+1.4,1.4,0,-Q),[0,-24]],o)],len:24},
   flip:{name:'플립형',make:(R,o)=>{const a=lathe([[R*.96,.6],[R*.985,0],[R*.985,-9]],o),b=lathe([[R*.95,-9],[R*.95,-9.6]],{...o,metal:false,color:'#77797c'}),c=lathe([[R*.985,-9.6],...arc(R*.985-2.4,-25+2.4,2.4,0,-Q),[0,-25]],o),g=new T.Group(),t=lathe([[0,.0],...arc(3.2-.6,-.6,.6,Q,0),[3.2,-1.6]],o);t.rotation.x=Q;t.scale.set(1,1,.45);t.position.set(0,-10.4,R*.985+.9);g.add(a,b,c,t);return[g]},len:25},
   nozzle:{name:'뾰족 노즐형',make:(R,o)=>[lathe([[R*.68,0],[R*.7,-.4],...arc(R*.7-1,-10+1,1,0,-Q),[R*.36,-10]],{...o,ribs:44}),lathe([[R*.36,-10],[R*.33,-11],[R*.15,-36],...arc(R*.15-.6,-38+.6,.6,0,-Q),[0,-38]],o)],len:38}};
-const FIN={silver:{name:'은색',color:'#f1f0ed',metal:1,sw:'linear-gradient(#8b8a86 12%,#fff 30%,#8d8c89 48%,#d9dbda 60%,#dfe1e0)'},gold:{name:'금색',color:'#f0c878',metal:1,sw:'linear-gradient(#94692a 12%,#fff0c8 30%,#9a6f2d 48%,#dcb263 60%,#e3ba6c)'},white:{name:'흰색',color:'#ffffff',gloss:.25},black:{name:'검정',color:'#1b1c1f',gloss:.3},custom:{name:'직접 고르기',gloss:.25}};
+const FIN={silver:{name:'은색',color:'#ffffff',metal:1,sw:'linear-gradient(#cdd2d3,#7d746a 16%,#fdfdfb 38%,#8a857d 52%,#dde1e1 60%,#dadfe0)'},gold:{name:'금색',color:'#f8cd78',metal:1,sw:'linear-gradient(#94692a 12%,#fff0c8 30%,#9a6f2d 48%,#dcb263 60%,#e3ba6c)'},white:{name:'흰색',color:'#ffffff',gloss:.25},black:{name:'검정',color:'#1b1c1f',gloss:.3},custom:{name:'직접 고르기',gloss:.25}};
 const look=()=>{const f=FIN[finish];return{color:finish==='custom'?custom:f.color,metal:f.metal||(finish==='custom'&&$('capMetal').checked),gloss:f.gloss??0}};
 
 /* ---------- 튜브 몸통 ---------- */
