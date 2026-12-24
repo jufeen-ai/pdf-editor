@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PDF 편집</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#0c0c0c,#f3f3f3);--table:light-dark(#dcdcdc,#262626);--soft:light-dark(#5c5c5c,#adadad);--line:light-dark(#c4c4c4,#444);--red:#e4002b;--redtext:light-dark(#c80026,#ff6b80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR","Malgun Gothic",sans-serif;display:grid;grid-template:auto auto minmax(0,1fr)/minmax(0,1fr) 320px;grid-template-areas:"head head" "bar side" "board side"}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--bg);border-radius:3px;cursor:pointer;white-space:nowrap}
+button:hover:not(:disabled){border-color:var(--ink)}button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+input[type=text],input[type=number],select{height:44px;width:100%;padding:0 10px;border:1px solid var(--line);border-radius:3px;background:var(--bg)}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+input[type=radio],input[type=checkbox],input[type=range]{accent-color:var(--red)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.head{grid-area:head;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 20px;border-top:8px solid var(--ink);border-bottom:1px solid var(--line)}
+h1{margin:0;font:800 25px/1.1 Archivo,"Noto Sans KR",sans-serif;font-stretch:112%}
+.ttl{flex:1 1 320px;display:grid;gap:6px}.ttl div{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.ttl h1{margin-right:10px}
+.head p{margin:0;color:var(--soft);font-size:14px}.head #notice{flex-basis:100%;order:9;padding:10px 14px;border:2px solid var(--red);color:var(--ink);font-size:16px;font-weight:700}#notice a{color:var(--redtext);overflow-wrap:anywhere}
+#ver{position:fixed;left:8px;bottom:6px;padding:0 6px;background:var(--table);color:var(--soft);font-size:12px;pointer-events:none}
+</style>
+<header class="head">
+  <div class="ttl">
+    <div><h1>PDF 편집</h1><button id="fresh" disabled>새 작업</button><button id="add">파일 추가</button></div>
+    <p id="info">파일은 이 컴퓨터 안에서만 처리되고 밖으로 전송되지 않습니다.</p>
+  </div>
+  <button id="nukki">배경지우기 앱</button>
+  <button id="open3d">3D 이미지 앱</button>
+  <input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple hidden aria-label="PDF 또는 이미지 파일 선택">
+  <p id="notice" role="alert" hidden></p>
+</header>
+<small id="ver">버전 2026-12-24</small>
+
+<style>
+.bar{grid-area:bar;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line)}
+.bar button{padding:0 11px;font-size:15px}.bar i{width:1px;height:26px;background:var(--line);margin:0 4px}
+.bar .pick{width:150px}.bar label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--soft);margin-left:auto}.bar input[type=range]{width:96px;height:44px}
+</style>
+<div class="bar" role="toolbar" aria-label="페이지 편집">
+  <button id="all">전체 선택</button>
+  <input id="pick" class="pick" type="text" placeholder="쪽 선택: 1-3, 7" aria-label="쪽 번호로 선택, 예: 1-3, 7" autocomplete="off">
+  <i></i>
+  <button id="rl" title="왼쪽으로 90도">왼쪽 회전</button>
+  <button id="rr" title="오른쪽으로 90도">오른쪽 회전</button>
+  <button id="crop">자르기</button>
+  <button id="fw">앞으로</button>
+  <button id="bw">뒤로</button>
+  <button id="del">삭제</button>
+  <i></i>
+  <button id="undo" title="Ctrl+Z">실행 취소</button>
+  <button id="redo" title="Ctrl+Y">다시 실행</button>
+  <label>크기 <input id="size" type="range" min="110" max="340" value="170"></label>
+</div>
+
+<style>
+main{grid-area:board;background:var(--table);overflow-y:auto;position:relative}
+main.over{box-shadow:inset 0 0 0 5px var(--red)}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--w,170px),100%),1fr));gap:24px 18px;padding:22px 20px 60px;align-items:end}
+.pg{position:relative;cursor:grab;user-select:none;border-radius:3px}
+.pg .sheet{display:grid;place-items:center;aspect-ratio:1;padding:7px;border-radius:3px}
+.pg canvas{display:block;max-width:100%;max-height:100%;background:#fff;box-shadow:0 1px 2px #0005,0 5px 12px #0002}
+.pg[aria-selected=true] .sheet{box-shadow:inset 0 0 0 4px var(--red)}
+.pg footer{display:flex;align-items:baseline;gap:8px;padding:5px 4px 0;font-size:13px;color:var(--soft)}
+.pg b{font:800 20px/1 Archivo,sans-serif;color:var(--ink)}
+.pg[aria-selected=true] b{color:var(--redtext)}
+.pg footer span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pg .see{position:absolute;top:10px;right:10px;min-height:34px;padding:0 10px;font-size:13px;opacity:0}
+.pg:hover .see,.see:focus-visible,.pg:focus-visible .see{opacity:1}
+.pg.drag{opacity:.35}
+.pg.before::before,.pg.after::before{content:"";position:absolute;top:0;bottom:0;width:5px;background:var(--red);left:-12px}
+.pg.after::before{left:auto;right:-12px}
+#empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;text-align:center;padding:24px}
+#empty h2{margin:0;font-size:clamp(24px,3.4vw,36px);line-height:1.2;font-weight:700}
+#empty p{margin:0;max-width:26em}
+#empty svg{width:min(300px,60vw);height:auto}
+@media(max-height:640px){#empty svg{display:none}}
+#empty .go{padding:0 28px;min-height:52px;font-size:17px}
+</style>
+<main id="board">
+  <div id="grid" role="listbox" aria-multiselectable="true" aria-label="페이지 목록"></div>
+  <div id="empty">
+    <svg viewBox="0 0 300 150" aria-hidden="true">
+      <g transform="rotate(-9 80 85)"><rect x="42" y="30" width="78" height="108" fill="#fff" stroke="#0c0c0c" stroke-width="2"/><path d="M54 48h40M54 60h54M54 72h54M54 84h30" stroke="#999" stroke-width="4"/></g>
+      <g transform="rotate(8 220 85)"><rect x="180" y="30" width="78" height="108" fill="#fff" stroke="#0c0c0c" stroke-width="2"/><rect x="191" y="42" width="56" height="42" fill="#bbb"/><path d="M191 98h56M191 110h36" stroke="#999" stroke-width="4"/></g>
+      <rect x="108" y="16" width="84" height="116" fill="#e4002b" stroke="#0c0c0c" stroke-width="2"/><path d="M122 38h36M122 52h56M122 66h56M122 80h44" stroke="#fff" stroke-width="5"/>
+    </svg>
+    <h2>PDF나 이미지를<br>여기에 끌어다 놓으세요</h2>
+    <p>여러 파일을 한꺼번에 놓으면 차례로 이어집니다. 이미지(JPG, PNG, WEBP)는 한 장이 한 페이지가 됩니다.</p>
+    <button class="go" id="add2">파일 선택</button>
+  </div>
+</main>
+
+<style>
+aside{grid-area:side;border-left:1px solid var(--line);padding:16px 20px 72px;overflow-y:auto;display:flex;flex-direction:column;gap:16px}
+.tabs{display:grid;grid-template-columns:1fr 1fr}
+.tabs button{border-radius:0;border:0;border-bottom:4px solid var(--line);font-weight:700;padding:0}
+.tabs button[aria-selected=true]{border-color:var(--red)}
+fieldset{border:0;margin:0;padding:0;display:grid;gap:2px}
+legend,.lab{font-weight:700;font-size:15px;padding:0;margin-bottom:4px;display:block}
+.opt{display:flex;gap:10px;align-items:center;min-height:40px;cursor:pointer}.opt input{width:18px;height:18px;flex:none;margin:0}
+.sub{padding-left:28px;display:flex;gap:8px;align-items:center}.sub input[type=number]{width:84px}
+.pane{display:grid;gap:16px}.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#save{min-height:54px;font-size:17px;margin-top:auto;flex:none}
+#msg{margin:0;font-size:14px;min-height:21px;overflow-wrap:anywhere}#msg.bad{color:var(--redtext);font-weight:500}
+#prog{display:flex;gap:10px;align-items:center}progress{flex:1;height:10px;accent-color:var(--red)}
+.note{margin:0;color:var(--soft);font-size:14px}
+dialog{border:0;padding:0;width:min(1100px,96vw);height:94vh;max-height:none;background:var(--table);color:var(--ink)}
+dialog::backdrop{background:#000b}
+dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+.dbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 14px;background:var(--bg)}.dbar b{margin-right:auto}
+#stage{display:grid;place-items:center;padding:16px;overflow:hidden}#stage canvas{max-width:100%;max-height:100%;background:#fff;box-shadow:0 2px 14px #0006}
+@media(max-width:680px){html,body{height:auto}body{display:block}main{min-height:62vh}aside{border:0;border-top:8px solid var(--ink)}.bar label{margin-left:0}.pg .see{opacity:1}}
+</style>
+<aside aria-label="저장">
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tpdf" aria-selected="true" aria-controls="ppdf">PDF로 저장</button>
+    <button role="tab" id="timg" aria-selected="false" aria-controls="pimg">이미지로 변환</button>
+  </div>
+  <div class="pane" id="ppdf" role="tabpanel" aria-labelledby="tpdf">
+    <fieldset><legend>저장 방식</legend>
+      <label class="opt"><input type="radio" name="mode" value="all" id="m1" checked><span>전체를 한 파일로</span></label>
+      <label class="opt"><input type="radio" name="mode" value="sel" id="m2"><span>선택한 페이지만 (<span class="nsel">0</span>쪽)</span></label>
+      <label class="opt"><input type="radio" name="mode" value="every" id="m3"><span>일정한 쪽수씩 나누기</span></label>
+      <div class="sub" id="everyBox" hidden><input id="every" type="number" min="1" value="1" aria-label="파일 하나당 쪽수"><span>쪽씩</span></div>
+      <label class="opt"><input type="radio" name="mode" value="ranges" id="m4"><span>범위별로 나누기</span></label>
+      <div class="sub" id="rangeBox" hidden><input id="ranges" type="text" placeholder="1-3, 4-8, 9" aria-label="범위, 쉼표마다 파일 하나" autocomplete="off"></div>
+    </fieldset>
+    <div id="burnBox" hidden><label class="opt"><input type="checkbox" id="burn"><span>잘라낸 부분 완전히 제거</span></label>
+      <p class="note">켜면 자른 페이지가 300dpi 이미지로 바뀝니다. 끄면 잘라낸 부분은 숨겨질 뿐 파일 안에 남습니다.</p></div>
+    <fieldset id="imgBox" hidden><legend>넣은 이미지의 페이지</legend>
+      <div class="two"><select id="psize" aria-label="페이지 크기"><option value="a4">A4에 맞춤</option><option value="raw">이미지 크기</option></select>
+      <select id="pmargin" aria-label="여백"><option value="0">여백 없음</option><option value="10">여백 10mm</option></select></div>
+    </fieldset>
+  </div>
+  <div class="pane" id="pimg" role="tabpanel" aria-labelledby="timg" hidden>
+    <fieldset><legend>변환할 페이지</legend>
+      <label class="opt"><input type="radio" name="imode" value="all" id="i1" checked><span>전체 (<span class="nall">0</span>쪽)</span></label>
+      <label class="opt"><input type="radio" name="imode" value="sel" id="i2"><span>선택한 페이지만 (<span class="nsel">0</span>쪽)</span></label>
+    </fieldset>
+    <div><label class="lab" for="fmt">형식</label><select id="fmt"><option value="png">PNG (글자가 선명함)</option><option value="jpg">JPG (용량이 작음)</option></select></div>
+    <div><label class="lab" for="dpi">해상도</label><select id="dpi"><option value="96">96 dpi, 화면용</option><option value="150" selected>150 dpi, 보고서 삽입용</option><option value="300">300 dpi, 인쇄용</option></select></div>
+  </div>
+  <div><label class="lab" for="name">파일 이름</label><input id="name" type="text" value="정리한 문서" autocomplete="off"></div>
+  <p class="note" id="plan"></p>
+  <div id="prog" hidden><progress id="pbar" max="1" value="0" aria-label="진행률"></progress><button id="stop">중지</button></div>
+  <p id="msg" role="status" aria-live="polite"></p>
+  <button class="go" id="save" disabled>PDF 저장</button>
+</aside>
+
+<dialog id="dlg" aria-label="크게 보기">
+  <div class="dbar"><b id="dt"></b><button id="dp">이전</button><button id="dn">다음</button><button id="dl">왼쪽 회전</button><button id="dr">오른쪽 회전</button><button id="dk">자르기</button><button id="dx">삭제</button><button id="dc">닫기</button></div>
+  <div id="stage"></div>
+</dialog>
+
+<style>
+#ask{width:min(440px,92vw);height:fit-content;background:var(--bg);border-top:8px solid var(--red);padding:22px 24px 24px}
+#ask[open]{display:grid;grid-template-rows:none;gap:12px}#ask h2{margin:0;font-size:22px;line-height:1.3}#ask p{margin:0}#ask button{width:100%}
+#askWarn{color:var(--redtext);font-weight:500}
+</style>
+<dialog id="ask" aria-labelledby="askT">
+  <h2 id="askT"></h2>
+  <p id="askPlan"></p>
+  <p id="askWarn"></p>
+  <p class="note">새로 시작하면 지금 작업은 되돌릴 수 없습니다. PC에 있는 원본 파일은 그대로 남습니다.</p>
+  <button class="go" id="askSave">저장하고 새로 시작</button>
+  <button id="askDrop">저장 안 하고 새로 시작</button>
+  <button id="askNo">취소</button>
+</dialog>
+
+<style>
+#cstage{display:grid;place-items:center;padding:24px;overflow:hidden}
+#sheet{position:relative;overflow:hidden;touch-action:none;cursor:crosshair;background:#fff}#sheet canvas{display:block}
+#box{position:absolute;box-shadow:0 0 0 9999px #000a;outline:2px solid var(--red);outline-offset:-1px;cursor:move}#box.full{cursor:crosshair}
+#box i{position:absolute;width:26px;height:26px;margin:-13px;display:grid;place-items:center}#box i::after{content:"";width:12px;height:12px;background:#fff;border:3px solid var(--red)}
+#csize{color:var(--soft);font-size:14px;margin-right:auto}.dbar #ct{margin-right:4px}
+</style>
+<dialog id="cut" aria-labelledby="ct">
+  <div class="dbar"><b id="ct"></b><span id="csize" aria-live="polite"></span><label class="opt" id="cmanyBox"><input type="checkbox" id="cmany"><span>선택한 <span id="cn"></span>쪽에 같은 위치로 적용</span></label><button id="cfree">자르기 해제</button><button id="cpiece">이 영역을 새 페이지로 추가</button><button id="cno">취소</button><button class="go" id="cok">적용</button></div>
+  <div id="cstage"><div id="sheet"><div id="box" tabindex="0" role="group" aria-label="남길 영역. 화살표로 옮기고 Shift와 화살표로 크기를 조절"></div></div></div>
+</dialog>
+
+<style>
+#nk{width:98vw;max-width:none;height:96vh}#nk[open]{grid-template:auto minmax(0,1fr)/minmax(0,1fr) 300px}
+#nk .dbar{grid-column:1/-1;border-bottom:1px solid var(--line)}#nkName{color:var(--soft);font-size:14px;margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#nk .dbar b{margin:0}
+#nkStage{position:relative;overflow:hidden}#nkView{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#nkEmpty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:20px}#nkEmpty h2{margin:0;font-size:clamp(22px,3vw,32px);line-height:1.25}#nkEmpty p{margin:0}
+#nkAsk{position:absolute;inset:auto 16px 16px;background:var(--bg);border-top:6px solid var(--red);padding:14px 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}#nkAsk p{margin:0 auto 0 0;font-weight:500}
+#nkSide{background:var(--bg);border-left:1px solid var(--line);display:grid;grid-template-rows:minmax(0,1fr) auto}#nkTools,#nkFoot{padding:14px 16px;display:grid;gap:10px;align-content:start}#nkTools{overflow-y:auto}#nkFoot{border-top:1px solid var(--line);gap:8px}
+#nkSide .go{min-height:50px}#nkSide input[type=range]{width:100%;height:32px}#nkSide button{padding:0 8px}#nkSide button[aria-pressed=true]{border-color:var(--red);box-shadow:inset 0 0 0 2px var(--red);font-weight:700}
+#nkSelBox{display:grid;grid-template-columns:1fr 1fr;gap:8px}#nkSide .wide{grid-column:1/-1}#nkMsg{margin:0;font-size:14px;overflow-wrap:anywhere}#nkMsg.bad{color:var(--redtext);font-weight:500}#nkColor{width:100%;height:44px;padding:2px;border:1px solid var(--line);background:var(--bg)}
+@media(max-width:680px){#nk[open]{grid-template:auto minmax(0,1fr) minmax(0,44%)/minmax(0,1fr)}#nkSide{border:0;border-top:4px solid var(--ink)}}
+</style>
+<dialog id="nk" aria-labelledby="nkT">
+  <div class="dbar"><b id="nkT">배경지우기 앱</b><span id="nkName"></span><button id="nkOut" data-need aria-label="축소">−</button><button id="nkFit" data-need>화면 맞춤</button><button id="nkIn" data-need aria-label="확대">+</button><button id="nkOpen">이미지 열기</button><button id="nkClose">닫기</button></div>
+  <div id="nkStage"><canvas id="nkView" hidden aria-label="편집 중인 이미지"></canvas>
+    <div id="nkEmpty"><h2>배경을 지울 이미지를<br>여기에 끌어다 놓으세요</h2><p>JPG, PNG, WEBP. 이미지는 PC 안에서만 처리됩니다.</p><button class="go" id="nkOpen2">이미지 열기</button><button id="nkDemo">예시로 해보기</button></div>
+    <div id="nkAsk" role="alertdialog" aria-label="저장 확인" hidden><p>저장하지 않은 배경 지우기 작업이 있습니다.</p><button id="nkKeep">계속 작업</button><button id="nkGo">저장 안 하고 진행</button></div>
+  </div>
+  <div id="nkSide"><div id="nkTools">
+    <div><span class="lab">도구</span><div class="two"><button data-tool="hand" data-need class="wide">화면 이동</button><button data-tool="lasso" data-need>점으로 지우기</button><button data-tool="wand" data-need>색으로 지우기</button><button data-tool="erase" data-need>지우개</button><button data-tool="keep" data-need>복원 붓</button></div></div>
+    <p class="note" id="nkHint"></p>
+    <div id="nkSelBox"><button class="go wide" id="nkKeepSel">선택한 부분만 남기기</button><button class="wide" id="nkCutSel">선택한 부분 지우기</button><button id="nkDelPt">점 삭제</button><button id="nkUnsel">선택 취소</button></div>
+    <div id="nkTolBox"><label class="lab" for="nkTol">지우는 색 범위</label><input id="nkTol" type="range" min="2" max="100" value="22"></div>
+    <div id="nkBrushBox" hidden><label class="lab" for="nkBrush">붓 크기</label><input id="nkBrush" type="range" min="4" max="200" value="40"></div>
+    <div class="two"><button id="nkUndo">실행 취소</button><button id="nkRedo">다시 실행</button></div>
+    <button id="nkReset" data-need>원본으로 되돌리기</button>
+    <div><label class="lab" for="nkBg">배경</label><select id="nkBg"><option value="none">투명</option><option value="white">흰색</option><option value="color">색 고르기</option></select><input type="color" id="nkColor" value="#e4002b" aria-label="배경색" hidden></div>
+    <div><label class="opt"><input type="checkbox" id="nkGhost"><span>지운 부분 흐리게 보기</span></label><label class="opt"><input type="checkbox" id="nkTrim"><span>빈 가장자리 잘라서 저장</span></label></div>
+    </div><div id="nkFoot">
+    <p id="nkMsg" role="status" aria-live="polite"></p>
+    <button class="go" id="nkPng" data-need>PNG로 저장</button>
+    <button id="nkPdf" data-need>PDF에 새 페이지로 추가</button>
+  </div></div>
+  <input id="nkFile" type="file" accept=".jpg,.jpeg,.png,.webp" hidden aria-label="이미지 파일 선택">
+</dialog>
+
+<style>
+#bx{width:98vw;max-width:none;height:96vh}#bx[open]{grid-template:auto minmax(0,1fr)/minmax(0,1fr) 300px}#bx .dbar{grid-column:1/-1;border-bottom:1px solid var(--line)}#bx .dbar b{margin:0}
+#bxName{color:var(--soft);font-size:14px;margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bxStage{position:relative;overflow:hidden}#bxView,#bxFlat{position:absolute;inset:0;width:100%;height:100%;touch-action:none}#bxView{cursor:grab}#bxView:active{cursor:grabbing}
+#bxNudge button{position:absolute;width:48px;height:48px;min-height:0;padding:0;font-size:18px;line-height:1;touch-action:none;user-select:none}#bxNudge button:active{background:var(--red);color:#fff}
+[data-nudge=u],[data-nudge=d]{left:calc(50% - 24px)}[data-nudge=l],[data-nudge=r]{top:calc(50% - 24px)}[data-nudge=u],[data-nudge=cc],[data-nudge=cw]{top:10px}[data-nudge=d]{bottom:10px}[data-nudge=l],[data-nudge=cc]{left:10px}[data-nudge=r],[data-nudge=cw]{right:10px}#bxNudge [data-nudge=cc],#bxNudge [data-nudge=cw]{font-size:24px}
+#bxTags{pointer-events:none}#bxTags span{position:absolute;transform:translateX(-50%);background:#0c0c0c;color:#fff;font-weight:700;font-size:14px;padding:3px 10px;white-space:nowrap}
+#bxEmpty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:20px}#bxEmpty h2{margin:0;font-size:clamp(22px,3vw,32px);line-height:1.25}#bxEmpty p{margin:0;max-width:30em}
+#bxSide{background:var(--bg);border-left:1px solid var(--line);display:grid;grid-template-rows:minmax(0,1fr) auto}#bxTools,#bxFoot{padding:14px 16px;display:grid;gap:12px;align-content:start}#bxTools{overflow-y:auto}#bxFoot{border-top:1px solid var(--line);gap:8px}
+#bx3,#bx2{display:grid;gap:12px}#bxBirdOpt{border-left:4px solid var(--line);padding:2px 0 2px 12px;margin-bottom:10px}#bxBirdOpt .lab{margin-top:10px}#bxBirdOpt[hidden]{display:none}#bxSide button{padding:0 8px}#bxSide button[aria-pressed=true]{border-color:var(--red);box-shadow:inset 0 0 0 2px var(--red);font-weight:700}#bxSide input[type=range]{width:100%;height:32px}#bxSide .go{min-height:50px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.three label{font-size:13px;color:var(--soft)}#bxMsg{margin:0;font-size:14px;overflow-wrap:anywhere}#bxMsg.bad{color:var(--redtext);font-weight:500}#bxColor{width:100%;height:44px;padding:2px;border:1px solid var(--line);background:var(--bg)}#bxFoot .opt,#bxTools .opt{min-height:34px}
+@media(max-width:680px){#bx[open]{grid-template:auto minmax(0,1fr) minmax(0,44%)/minmax(0,1fr)}#bxSide{border:0;border-top:4px solid var(--ink)}}
+</style>
+<dialog id="bx" aria-labelledby="bxT">
+  <div class="dbar"><b id="bxT">3D 이미지 앱</b><div class="seg" role="group" aria-label="3D로 만들 포장"><button data-go="box" aria-pressed="true">상자</button><button data-go="tube" aria-pressed="false">튜브</button></div><span id="bxName"></span><button id="bxOpen">전개도 열기</button><button id="bxClose">닫기</button></div>
+  <div id="bxStage"><canvas id="bxView" hidden aria-label="3D 상자. 끌어서 돌리고 휠로 확대"></canvas><canvas id="bxFlat" hidden aria-label="전개도와 접는 선"></canvas><div id="bxTags"></div>
+    <div id="bxNudge" hidden><button data-nudge="u" aria-label="위로 돌리기" title="위로 돌리기">▲</button><button data-nudge="d" aria-label="아래로 돌리기" title="아래로 돌리기">▼</button><button data-nudge="l" aria-label="왼쪽으로 돌리기" title="왼쪽으로 돌리기">◀</button><button data-nudge="r" aria-label="오른쪽으로 돌리기" title="오른쪽으로 돌리기">▶</button><button data-nudge="cc" aria-label="왼쪽으로 기울이기" title="왼쪽으로 기울이기">↺</button><button data-nudge="cw" aria-label="오른쪽으로 기울이기" title="오른쪽으로 기울이기">↻</button></div>
+    <div class="eye" id="bxEye" role="group" aria-label="눈높이" hidden><b>눈높이</b><output></output><button data-eye="1" aria-label="눈높이 올리기" title="눈높이 올리기: 상자은 그대로 두고 더 위에서 봅니다">▲</button><button data-eye="-1" aria-label="눈높이 내리기" title="눈높이 내리기: 상자은 그대로 두고 더 낮은 데서 봅니다">▼</button></div>
+    <div id="bxEmpty"><h2>상자 전개도를<br>여기에 끌어다 놓으세요</h2><p>PDF, JPG, PNG, WEBP. 시안이 여러 개면 여러 쪽짜리 PDF나 여러 파일을 함께 넣어 비교할 수 있습니다. 파일은 PC 안에서만 처리됩니다.</p><button class="go" id="bxOpen2">전개도 열기</button><button id="bxDemo">예시로 해보기</button></div>
+  </div>
+  <div id="bxSide"><div id="bxTools">
+    <div class="two"><button id="bxT3" data-need>3D 보기</button><button id="bxT2" data-need>면 맞추기</button></div>
+    <div id="bx3">
+      <div><label class="lab" for="bxFold">접기</label><input id="bxFold" type="range" min="0" max="100" step=".5" value="100" data-need><button id="bxPlay" data-need style="width:100%">접히는 과정 보기</button></div>
+      <div><span class="lab">보는 각도</span><button data-ang="bird" id="bxBird" data-need aria-pressed="false" style="width:100%;margin-bottom:8px">조감도 (앞면, 윗면, 옆면)</button>
+        <div id="bxBirdOpt" hidden><div class="two" role="group" aria-label="보일 옆면"><button data-side="L" aria-pressed="false" data-need>왼쪽 옆면</button><button data-side="R" aria-pressed="true" data-need>오른쪽 옆면</button></div>
+          <span class="lab">눈높이</span><div class="two"><button data-lv="0" data-need>정면</button><button data-lv="14" data-need>살짝 위</button><button data-lv="30" data-need>위에서</button><button data-lv="50" data-need>높은 위</button></div>
+          <label class="lab" for="bxThick">두께 강조 <output id="bxThickV">130%</output></label><input id="bxThick" type="range" min="100" max="200" step="5" value="130" data-need><p class="note">조감도에서만 두껍게 보입니다. 100%가 실제 비율입니다.</p>
+          <label class="opt"><input type="checkbox" id="bxRef" checked data-need><span>바닥 반사</span></label></div>
+        <div class="two"><button data-ang="iso" data-need>앞 비스듬히</button><button data-ang="iso2" data-need>뒤 비스듬히</button><button data-ang="front" data-need>앞면</button><button data-ang="back" data-need>뒷면</button><button data-ang="side1" data-need>옆면 1</button><button data-ang="side2" data-need>옆면 2</button><button data-ang="end1" data-need>왼쪽 뚜껑</button><button data-ang="end2" data-need>오른쪽 뚜껑</button></div></div>
+      <div><label class="lab" for="bxStep">화살표로 움직이는 간격</label><select id="bxStep"><option value="1">1도, 아주 조금</option><option value="5" selected>5도</option><option value="15">15도, 크게</option></select><p class="note">화면 가장자리의 화살표나 방향키로 돌립니다. 누르고 있으면 계속 돌고, Shift와 방향키는 1도씩입니다.</p></div>
+      <div id="bxList" hidden><span class="lab">비교할 시안</span><div id="bxPages"></div><label class="opt"><input type="checkbox" id="bxNames" checked><span>이름 표시</span></label></div>
+      <div><label class="lab" for="bxBg">배경</label><select id="bxBg"><option value="none">투명</option><option value="white">흰색</option><option value="gray">회색</option><option value="color">색 고르기</option></select><input type="color" id="bxColor" value="#dfe9ea" aria-label="배경색" hidden></div>
+      <div><label class="opt"><input type="checkbox" id="bxHide" checked><span>칼선, 안내선 숨기기</span></label><label class="opt"><input type="checkbox" id="bxShadow" checked><span>그림자</span></label></div>
+    </div>
+    <div id="bx2">
+      <select id="bxCur" aria-label="맞출 시안" hidden></select>
+      <p class="note">빨간 선을 끌어 접는 자리에 맞추세요. 칼선 가까이 가면 붙고, Alt를 누르면 붙지 않습니다.</p>
+      <div><span class="lab">상자 크기 (mm)</span><div class="three"><label>길이<input id="bxW" type="number" min="1" step=".5" data-need></label><label>앞면 높이<input id="bxH" type="number" min="1" step=".5" data-need></label><label>두께<input id="bxD" type="number" min="1" step=".5" data-need></label></div></div>
+      <div><span class="lab">겉에 보이는 뚜껑</span><div class="two"><button id="bxLidL" data-need></button><button id="bxLidR" data-need></button></div></div>
+      <button id="bxAuto" data-need>접는 선 다시 찾기</button><button id="bxTurn" data-need>전개도 90도 돌리기</button>
+    </div>
+  </div><div id="bxFoot">
+    <p class="note" id="bxSize"></p><p id="bxMsg" role="status" aria-live="polite"></p>
+    <button class="go" id="bxPng" data-need>PNG로 저장</button><button id="bxPdf" data-need>PDF에 새 페이지로 추가</button>
+  </div></div>
+  <input id="bxFile" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple hidden aria-label="전개도 파일 선택">
+</dialog>
+
+<style>
+#tu{width:98vw;max-width:none;height:96vh}#tu[open]{grid-template:auto minmax(0,1fr)/minmax(0,1fr) 320px}#tu .dbar{grid-column:1/-1;border-bottom:1px solid var(--line)}#tu .dbar b{margin:0}#tu-info{color:var(--soft);font-size:14px;margin-right:auto}
+#tu-stage{position:relative;overflow:hidden}#tu-view,#tu-flat{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#tu-flat{cursor:ew-resize}#tu-nudge button{position:absolute;width:48px;height:48px;min-height:0;padding:0;font-size:18px;line-height:1}
+#tu-empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:20px}#tu-empty h2{margin:0;font-size:clamp(22px,3vw,32px);line-height:1.25}#tu-empty p{margin:0;max-width:30em}
+#tu-sidebar{background:var(--bg);border-left:1px solid var(--line);display:grid;grid-template-rows:minmax(0,1fr) auto}#tu .tools,#tu .foot{padding:14px 16px;display:grid;gap:14px;align-content:start}#tu .tools{overflow-y:auto}#tu .foot{border-top:1px solid var(--line);gap:8px}
+#tu-p3,#tu-p2{gap:14px}#tu-sidebar button{padding:0 8px}#tu-sidebar button[aria-pressed=true]{border-color:var(--red);box-shadow:inset 0 0 0 2px var(--red);font-weight:700}#tu-sidebar .go{min-height:50px}#tu-sidebar input[type=range]{width:100%;height:32px}#tu-sidebar input[type=color]{width:100%;height:42px;padding:2px;border:1px solid var(--line);background:var(--bg)}
+#tu-caps,#tu-fins{display:grid;grid-template-columns:1fr 1fr;gap:8px}#tu-caps button{padding:4px 4px 7px;display:grid;justify-items:center;font-size:14px;white-space:normal}#tu-caps canvas{width:120px;height:84px}#tu-fins button{display:flex;align-items:center;gap:8px;font-size:15px}#tu-fins i{width:24px;height:24px;border-radius:50%;border:1px solid var(--line);flex:none}
+.eye{position:absolute;right:10px;bottom:10px;width:112px;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;background:var(--bg);border:1px solid var(--line);text-align:center;font-size:14px}.eye[hidden]{display:none}.eye b,.eye output{grid-column:1/-1;line-height:1.2}.eye output{font-size:13px;color:var(--soft)}.eye button{height:44px;min-height:0;padding:0;touch-action:none;user-select:none}.eye button:active{background:var(--red);color:#fff}
+.seg{display:flex}.seg button{min-width:76px;border-radius:0}.seg button+button{margin-left:-1px}.seg button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:700}
+#tu-chips i{width:26px;height:6px;flex:none}
+#tu-msg{margin:0;font-size:14px}#tu-msg.bad{color:var(--redtext);font-weight:500}
+@media(max-width:680px){#tu[open]{grid-template:auto minmax(0,1fr) minmax(0,44%)/minmax(0,1fr)}#tu-sidebar{border:0;border-top:4px solid var(--ink)}}
+</style>
+<dialog id="tu" aria-labelledby="tu-title">
+  <div class="dbar"><b id="tu-title">3D 이미지 앱</b><div class="seg" role="group" aria-label="3D로 만들 포장"><button data-go="box" aria-pressed="false">상자</button><button data-go="tube" aria-pressed="true">튜브</button></div><span id="tu-info"></span><button id="tu-openBtn">튜브 시안 열기</button><button id="tu-close">닫기</button></div>
+  <div id="tu-stage"><canvas id="tu-view" hidden aria-label="튜브 3D 모형. 끌어서 돌리고 휠로 확대"></canvas><canvas id="tu-flat" hidden aria-label="펼친 시안과 앞뒤 중앙선"></canvas>
+    <div id="tu-nudge" hidden><button data-nudge="u" aria-label="위로 돌리기">▲</button><button data-nudge="d" aria-label="아래로 돌리기">▼</button><button data-nudge="l" aria-label="왼쪽으로 돌리기">◀</button><button data-nudge="r" aria-label="오른쪽으로 돌리기">▶</button><button data-nudge="cc" aria-label="왼쪽으로 기울이기">↺</button><button data-nudge="cw" aria-label="오른쪽으로 기울이기">↻</button></div>
+    <div class="eye" id="tu-eye" role="group" aria-label="눈높이" hidden><b>눈높이</b><output></output><button data-eye="1" aria-label="눈높이 올리기" title="눈높이 올리기: 튜브은 그대로 두고 더 위에서 봅니다">▲</button><button data-eye="-1" aria-label="눈높이 내리기" title="눈높이 내리기: 튜브은 그대로 두고 더 낮은 데서 봅니다">▼</button></div>
+    <div id="tu-empty"><h2>튜브 시안 PDF를<br>여기에 끌어다 놓으세요</h2><p>시안의 검은 바를 뒷면 중앙으로 잡아 튜브를 만듭니다. 파일은 PC 안에서만 처리됩니다.</p><button class="go" id="tu-open2">튜브 시안 열기</button><button id="tu-demo">예시로 해보기</button></div>
+  </div>
+  <div id="tu-sidebar"><div class="tools">
+  <div class="two"><button id="tu-t3" data-need>3D 보기</button><button id="tu-t2" data-need>기준 확인</button></div>
+  <select id="tu-page" aria-label="시안 고르기" hidden></select>
+  <div class="pane" id="tu-p3">
+    <label class="opt"><input type="checkbox" id="tu-guide" checked data-need><span>안내선 숨기기 (재단선, 융착선 등)</span></label>
+    <div><span class="lab">팁 모양</span><div id="tu-caps"></div></div>
+    <div><span class="lab">팁 색상</span><div id="tu-fins"></div><div id="tu-customBox" hidden style="margin-top:8px"><input type="color" id="tu-capColor" value="#1a335c" aria-label="팁 색"><label class="opt"><input type="checkbox" id="tu-capMetal"><span>금속처럼 반짝이게</span></label></div></div>
+    <div><span class="lab">보는 각도</span><div class="two"><button data-need data-ang="photo">제품컷</button><button data-need data-ang="front">앞면</button><button data-need data-ang="back">뒷면</button><button data-need data-ang="side">옆면</button><button data-need data-ang="tip">팁 쪽</button><button data-need data-ang="stand">세워 보기</button></div></div>
+    <div><span class="lab">바닥에 놓고 보기</span><div class="two"><button data-need data-pose="lie" aria-pressed="false">눕혀 놓기</button><button data-need data-pose="stand" aria-pressed="false">세워 놓기</button></div><div id="tu-lvBox" hidden style="margin-top:10px"><span class="lab">눈높이</span><div class="two" id="tu-lv"></div></div></div>
+    <div><label class="lab" for="tu-step">화살표로 움직이는 간격</label><select id="tu-step"><option value="1">1도</option><option value="5" selected>5도</option><option value="15">15도</option></select></div>
+    <div><label class="lab" for="tu-surf">튜브 표면</label><select id="tu-surf"><option value="matte">무광</option><option value="gloss">유광</option></select></div>
+    <div><label class="lab" for="tu-base">튜브 바탕색</label><input type="color" id="tu-base" value="#ffffff"></div>
+    <div><label class="lab" for="tu-crimp">접착부 눌린 폭</label><input type="range" id="tu-crimp" min="3" max="14" step=".5" value="7"></div>
+    <div><label class="lab" for="tu-bg">배경</label><select id="tu-bg"><option value="none">투명</option><option value="white">흰색</option><option value="gray">회색</option></select><label class="opt"><input type="checkbox" id="tu-shadow" checked><span>그림자</span></label></div>
+  </div>
+  <div class="pane" id="tu-p2" hidden>
+    <p class="note">파란 선이 뒷면 중앙, 검은 선이 앞면 중앙입니다. 검은 바를 못 찾았거나 어긋났으면 파란 선을 끌어 옮기세요.</p>
+    <label class="opt"><input type="checkbox" id="tu-center" checked><span>중앙선 표시</span></label>
+    <div><label class="lab" for="tu-side">시안에서 접착부가 있는 쪽</label><select id="tu-side"><option value="top">위</option><option value="bottom">아래</option><option value="left">왼쪽</option><option value="right">오른쪽</option></select></div>
+    <div id="tu-lines" hidden><span class="lab">숨길 안내선</span><div id="tu-chips"></div></div>
+    <label class="opt"><input type="checkbox" id="tu-blank" checked><span>인쇄하지 않는 띠 비우기</span></label><label class="opt"><input type="checkbox" id="tu-hideBar"><span>검은 바 숨기기</span></label>
+  </div>
+</div><div class="foot"><p id="tu-msg" role="status" aria-live="polite"></p><button class="go" id="tu-png" data-need>PNG로 저장</button><button id="tu-pdf" data-need>PDF에 새 페이지로 추가</button></div></div>
+  <input id="tu-file" type="file" accept=".pdf" hidden aria-label="튜브 시안 PDF 선택">
+</dialog>
+
+<script src="pdf.min.js?v=20261224"></script>
+<script src="pdf-lib.min.js?v=20261224"></script>
+<script src="jszip.min.js?v=20261224"></script>
+<script>
+{
+const $=i=>document.getElementById(i),J=window.pdfjsLib,L=window.PDFLib;
+J.GlobalWorkerOptions.workerSrc='pdf.worker.min.js?v=20261224';
+
+/* 한글 글꼴 표와 기본 글꼴은 필요한 문서를 열 때만 불러온다 */
+const loaded={};
+const script=src=>loaded[src]??=new Promise((ok,no)=>{const s=document.createElement('script');s.src=src+'?v=20261224';s.onload=ok;s.onerror=no;document.head.append(s)});
+const bytes=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
+class CMaps{async fetch({name}){await script('cmaps.js');return{cMapData:bytes(self.PDF_CMAPS[name+'.bcmap']),compressionType:J.CMapCompressionType.BINARY}}}
+class Fonts{async fetch({filename}){await script('stdfonts.js');return bytes(self.PDF_FONTS[filename])}}
+
+/* 상태: pages의 항목은 바꾸지 않고 새로 만든다. 그래서 실행 취소는 배열만 되돌리면 된다 */
+let srcs=[],pages=[],sel=new Set(),past=[],future=[],anchor=null,nextId=1,tab='pdf',busy=false,cancel=false,view=null,saved=null;
+const cards=new Map();
+
+const say=(t,bad)=>{$('msg').textContent=t;$('msg').classList.toggle('bad',!!bad)};
+const change=next=>{past.push(pages);future=[];pages=next;draw()};
+const travel=(from,to)=>{if(!from.length)return;to.push(pages);pages=from.pop();draw()};
+const picked=()=>pages.filter(p=>sel.has(p.id));
+
+/* "1-3, 7" → [[0,1,2],[6]]. 잘못 쓴 부분이 있으면 그 부분을 담아 오류로 알린다 */
+function parse(t){
+  return t.split(/[,\s]+/).filter(Boolean).map(s=>{
+    const m=s.match(/^(\d+)(?:[-~](\d+))?$/),a=m&&+m[1],b=m&&+(m[2]||m[1]);
+    if(!m||a<1||b<a||b>pages.length)throw Error(`"${s}"은(는) 1~${pages.length}쪽 범위에 맞지 않아요.`);
+    return Array.from({length:b-a+1},(_,i)=>a-1+i);
+  });
+}
+
+/* 이미지 → 한 쪽짜리 PDF. JPG와 PNG는 원본 데이터를 그대로 넣어 화질이 줄지 않는다 */
+const isImg=n=>/\.(jpe?g|png|webp)$/i.test(n);
+function kind(d){
+  const s=String.fromCharCode(...d.slice(0,12));
+  return d[0]===0xFF&&d[1]===0xD8?'jpg':s.startsWith('\x89PNG')?'png':s.startsWith('RIFF')&&s.endsWith('WEBP')?'webp':s.slice(4,8)==='ftyp'?'heic':'pdf';
+}
+/* JPG의 촬영 방향(EXIF) 값, 없으면 1 */
+function exif(d){
+  const v=new DataView(d.buffer,d.byteOffset,d.byteLength);
+  try{for(let o=2;v.getUint8(o)===0xFF;){
+    const m=v.getUint8(o+1),n=v.getUint16(o+2);if(m===0xDA)break;
+    if(m===0xE1&&v.getUint32(o+4)===0x45786966){
+      const b=o+10,le=v.getUint16(b)===0x4949,i=b+v.getUint32(b+4,le),c=v.getUint16(i,le);
+      for(let k=0;k<c;k++)if(v.getUint16(i+2+k*12,le)===0x112)return v.getUint16(i+10+k*12,le);
+    }
+    o+=2+n;
+  }}catch{}
+  return 1;
+}
+/* 바로 넣을 수 없는 이미지는 브라우저로 풀어서 다시 담는다 */
+async function redraw(d,type){
+  const bmp=await createImageBitmap(new Blob([d])),c=document.createElement('canvas');c.width=bmp.width;c.height=bmp.height;
+  const x=c.getContext('2d');if(type==='jpg'){x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height)}x.drawImage(bmp,0,0);bmp.close();
+  const b=await new Promise(r=>c.toBlob(r,type==='png'?'image/png':'image/jpeg',.95));c.width=c.height=0;
+  if(!b)throw Error('이미지가 너무 큼');return new Uint8Array(await b.arrayBuffer());
+}
+async function readImage(d,k){
+  const turn={1:0,3:180,6:90,8:270};let rot=0;
+  if(k==='jpg'){const o=exif(d);if(o in turn)rot=turn[o];else if(o>1&&o<9)d=await redraw(d,'jpg')}
+  if(k==='webp'){d=await redraw(d,'jpg');k='jpg'}
+  return{d,k,rot};
+}
+async function imagePdf(im){
+  const out=await L.PDFDocument.create(),put=()=>im.k==='png'?out.embedPng(im.d):out.embedJpg(im.d);let e;
+  try{e=await put()}catch{im.d=await redraw(im.d,im.k);im.rot=0;e=await put()}
+  let W,H,m=$('pmargin').value*72/25.4;
+  if($('psize').value==='a4'){[W,H]=e.width>e.height?[841.89,595.28]:[595.28,841.89]}
+  else{const s=Math.min(.75,14000/Math.max(e.width,e.height));W=e.width*s+2*m;H=e.height*s+2*m}
+  const s=Math.min((W-2*m)/e.width,(H-2*m)/e.height),w=e.width*s,h=e.height*s,pg=out.addPage([W,H]);im.box=[(W-w)/2,(H-h)/2,w,h];im.px=e.width;
+  pg.drawImage(e,{x:(W-w)/2,y:(H-h)/2,width:w,height:h});pg.setRotation(L.degrees(im.rot));
+  return out.save();
+}
+const worker=new J.PDFWorker();
+const load=data=>J.getDocument({data:data.slice(),worker,isEvalSupported:false,useWorkerFetch:false,CMapReaderFactory:CMaps,StandardFontDataFactory:Fonts}).promise;
+
+/* 열기 */
+async function open(files){
+  files=[...files];if(!files.length||busy||$('ask').open||$('cut').open)return;
+  const pics=files.filter(f=>isImg(f.name)).sort((a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true}));
+  files=files.map(f=>isImg(f.name)?pics.shift():f);
+  const add=[],bad=[];busy=true;sync();
+  for(const f of files){
+    say(`${f.name} 여는 중…`);let k='pdf';
+    try{
+      let data=new Uint8Array(await f.arrayBuffer()),im=null;k=kind(data);
+      if(k==='heic')throw Error('heic');
+      if(k!=='pdf'){im=await readImage(data,k);data=await imagePdf(im)}
+      const doc=await load(data),s={name:f.name.replace(/\.(pdf|jpe?g|png|webp)$/i,''),data,doc,im,v:0,locked:!!(await doc.getPermissions())};
+      if(!srcs.length&&!add.length)$('name').value=s.name+'_정리';
+      srcs.push(s);
+      for(let i=0;i<doc.numPages;i++)add.push({id:nextId++,s,i,rot:0});
+    }catch(e){console.error(e);bad.push(`${f.name}: ${k==='heic'?'HEIC 사진은 넣을 수 없어요. JPG로 바꿔서 넣어 주세요':k!=='pdf'?'이미지를 읽을 수 없어요':e.name==='PasswordException'?'열기 암호가 걸려 있어 열 수 없어요':'PDF나 JPG, PNG, WEBP로 읽을 수 없는 파일이에요'}`)}
+  }
+  busy=false;
+  if(add.length)change([...pages,...add]);else sync();
+  bad.length?say(bad.join(' / '),true):say(`${add.length}쪽을 추가했어요.`);
+  return add.length>0;
+}
+/* 페이지 크기나 여백을 바꾸면 넣은 이미지를 모두 다시 배치 */
+async function relayout(){
+  busy=true;saved=null;sync();say('이미지를 다시 배치하는 중…');let bad=false;
+  for(const s of srcs)if(s.im)try{const data=await imagePdf(s.im),doc=await load(data),old=s.doc;s.data=data;s.doc=doc;s.v++;old.loadingTask.destroy()}catch(e){console.error(e);bad=true}
+  busy=false;for(const k of cards.values())if(k.p.s.im&&k.seen)want(k);
+  sync();bad?say('일부 이미지를 다시 배치하지 못했어요.',true):say('이미지 페이지 설정을 바꿨어요.');
+}
+
+/* 그리기: 화면에 보이는 페이지만 순서대로 렌더링 */
+/* p.crop은 [왼쪽, 아래, 오른쪽, 위]를 기준 상자에 대한 비율로 담는다. 기준은 PDF면 페이지, 넣은 이미지면 이미지라서
+   회전하거나 A4 맞춤·여백을 바꿔도 같은 부분을 가리킨다 */
+const baseBox=(p,pg)=>p.s.im?p.s.im.box:[pg.view[0],pg.view[1],pg.view[2]-pg.view[0],pg.view[3]-pg.view[1]];
+function cropRect(p,pg){
+  const v=pg.view;if(!p.crop)return v;
+  const[x,y,w,h]=baseBox(p,pg),c=p.crop,q=[Math.max(v[0],x+c[0]*w),Math.max(v[1],y+c[1]*h),Math.min(v[2],x+c[2]*w),Math.min(v[3],y+c[3]*h)];
+  return q[2]-q[0]<1||q[3]-q[1]<1?v:q;
+}
+async function paint(p,scaleOf,whole){
+  const pg=await p.s.doc.getPage(p.i+1),rotation=(pg.rotate+p.rot)%360,q=pg.getViewport({scale:1,rotation}).convertToViewportRectangle(whole?pg.view:cropRect(p,pg));
+  const width=Math.abs(q[2]-q[0]),height=Math.abs(q[3]-q[1]),scale=scaleOf({width,height}),c=document.createElement('canvas');
+  const viewport=pg.getViewport({scale,rotation,offsetX:-Math.min(q[0],q[2])*scale,offsetY:-Math.min(q[1],q[3])*scale});
+  c.width=Math.max(1,Math.round(width*scale));c.height=Math.max(1,Math.round(height*scale));
+  const x=c.getContext('2d',{alpha:false});x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+  await pg.render({canvasContext:x,viewport}).promise;return c;
+}
+let queue=[],running=0;
+function pump(){
+  while(running<2&&queue.length){
+    const k=queue.shift(),p=k.p,key=[p.rot,k.px,p.s.v,p.crop].join();
+    if(!k.seen||k.done===key||!k.el.isConnected)continue;
+    running++;
+    paint(p,v=>k.px/Math.max(v.width,v.height)).then(c=>{c.setAttribute('aria-hidden','true');k.el.firstChild.replaceChildren(c);k.done=key}).catch(e=>{console.error(e);k.el.firstChild.textContent='미리보기를 만들 수 없음'}).finally(()=>{running--;pump()});
+  }
+}
+const want=k=>{k.px=$('size').value*Math.min(2,devicePixelRatio||1)|0;queue.push(k);pump()};
+const eyes=new IntersectionObserver(es=>{for(const e of es){const k=cards.get(+e.target.dataset.id);if(k&&(k.seen=e.isIntersecting))want(k)}},{root:null,rootMargin:'400px'});
+
+function card(p){
+  let k=cards.get(p.id);
+  if(!k){
+    const el=document.createElement('div');el.className='pg';el.tabIndex=0;el.draggable=true;el.dataset.id=p.id;el.setAttribute('role','option');
+    el.innerHTML='<div class="sheet"></div><footer><b></b><span></span></footer><button class="see" tabindex="-1">크게</button>';
+        cards.set(p.id,k={el,p});eyes.observe(el);
+  }
+  if(k.p!==p){k.p=p;if(k.seen)want(k)}
+  return k.el;
+}
+function draw(){
+  const ids=new Set(pages.map(p=>p.id));
+  for(const i of sel)if(!ids.has(i))sel.delete(i);
+  const g=$('grid'),els=pages.map(card),focus=document.activeElement;
+  els.forEach((el,i)=>{if(g.children[i]!==el)g.insertBefore(el,g.children[i]||null);el.querySelector('b').textContent=i+1;const n=el.querySelector('span'),q=pages[i];n.textContent=n.title=(q.crop?'자름, ':'')+q.s.name});
+  while(g.children.length>els.length)g.lastChild.remove();
+  if(focus?.isConnected&&focus.classList.contains('pg'))focus.focus();
+  sync();
+}
+function sync(){
+  const n=pages.length,s=sel.size;
+  pages.forEach((p,i)=>{const e=cards.get(p.id).el;e.setAttribute('aria-selected',sel.has(p.id));e.setAttribute('aria-label',`${i+1}쪽, ${p.s.name}`)});
+  $('empty').hidden=n>0;$('all').disabled=$('pick').disabled=!n;$('all').textContent=n&&s===n?'선택 해제':'전체 선택';
+  for(const i of['rl','rr','crop','fw','bw','del'])$(i).disabled=!s||busy;
+  $('undo').disabled=!past.length||busy;$('redo').disabled=!future.length||busy;$('add').disabled=busy;$('fresh').disabled=!n||busy;
+  document.querySelectorAll('.nsel').forEach(e=>e.textContent=s);document.querySelectorAll('.nall').forEach(e=>e.textContent=n);
+  $('info').textContent=n?`${n}쪽 중 ${s}쪽 선택`:'파일은 이 컴퓨터 안에서만 처리되고 밖으로 전송되지 않습니다.';
+  $('everyBox').hidden=!$('m3').checked;$('rangeBox').hidden=!$('m4').checked;$('burnBox').hidden=!pages.some(p=>p.crop);$('imgBox').hidden=!pages.some(p=>p.s.im);$('psize').disabled=$('pmargin').disabled=busy;
+  $('tpdf').setAttribute('aria-selected',tab==='pdf');$('timg').setAttribute('aria-selected',tab==='img');
+  $('ppdf').hidden=tab!=='pdf';$('pimg').hidden=tab!=='img';
+  let ok=n>0,plan='';
+  try{const j=jobs();ok=j.length>0;plan=!ok?(n?'페이지를 먼저 선택하세요.':''):j.length>1?`파일 ${j.length}개를 ZIP 하나로 묶어 저장합니다.`:'파일 1개로 저장합니다.'}catch(e){ok=false;plan=e.message}
+  $('plan').textContent=plan;$('save').disabled=!ok||busy;$('save').textContent=tab==='pdf'?'PDF 저장':'이미지 저장';
+}
+
+/* 저장할 묶음: [{name, pages}] */
+function jobs(){
+  const base=($('name').value.trim()||'정리한 문서').replace(/[\\/:*?"<>|]/g,'_'),pad=i=>String(i+1).padStart(Math.max(2,String(pages.length).length),'0');
+  if(tab==='img'){const t=$('i1').checked?pages:picked();return t.map(p=>({name:t.length>1?`${base}_${pad(pages.indexOf(p))}`:base,pages:[p]}))}
+  if($('m1').checked)return pages.length?[{name:base,pages}]:[];
+  if($('m2').checked)return sel.size?[{name:base,pages:picked()}]:[];
+  if(!pages.length)return[];
+  let parts;
+  if($('m3').checked){const n=+$('every').value;if(!Number.isInteger(n)||n<1)throw Error('쪽수를 1 이상으로 입력하세요.');parts=[];for(let i=0;i<pages.length;i+=n)parts.push(pages.slice(i,i+n).map((_,k)=>i+k))}
+  else{parts=parse($('ranges').value);if(!parts.length)throw Error('나눌 범위를 입력하세요. 쉼표마다 파일 하나가 됩니다.')}
+  return parts.map((r,i)=>({name:parts.length>1?`${base}_${pad(i)}`:base,pages:r.map(x=>pages[x])}));
+}
+const MAXPX=100e6;
+const atDpi=(dpi,shrunk)=>v=>{let s=dpi/72;const lim=Math.min(Math.sqrt(MAXPX/(v.width*v.height)),16000/Math.max(v.width,v.height));if(s>lim){s=lim;if(shrunk)shrunk.n++}return s};
+async function encode(c,type){
+  const b=await new Promise(r=>c.toBlob(r,type,.92));c.width=c.height=0;
+  if(!b)throw Error('이미지가 너무 커서 만들지 못했어요. 해상도를 낮춰 보세요.');return b;
+}
+const makeImage=async(p,fmt,dpi,shrunk)=>encode(await paint(p,atDpi(dpi,shrunk)),fmt==='png'?'image/png':'image/jpeg');
+
+/* 저장할 파일에 들어가지 않는 페이지는 옮기는 동안 비워 둔다. 링크를 따라 삭제하거나 잘라낸 내용이 딸려 가는 것을 막는다.
+   돌려받은 함수를 부르면 원래대로 되돌린다 */
+const N=s=>L.PDFName.of(s);
+function strip(doc,keep){
+  const old=[];
+  doc.getPages().forEach((g,i)=>{
+    const d=g.node.dict;old.push([d,new Map(d)]);if(keep.has(i))return;
+    for(const k of[...d.keys()])if(!['/Type','/Parent','/MediaBox'].includes(k.toString()))d.delete(k);
+    g.node.set(N('Resources'),doc.context.obj({}));
+  });
+  return()=>{for(const[d,m]of old){d.clear();for(const[k,v]of m)d.set(k,v)}};
+}
+/* 페이지에 딸린 그림 목록에서 실제로 쓰지 않는 것을 뺀다 (여러 쪽이 목록 하나를 함께 쓰는 스캔 문서 대비) */
+function prune(doc,i){
+  const node=doc.getPage(i).node,cx=doc.context,used=new Set(),res=node.Resources(),xo=res?.lookup(N('XObject'));if(!xo)return;
+  const scan=s=>{for(const m of new TextDecoder('latin1').decode(L.decodePDFRawStream(s).decode()).matchAll(/\/([^\s\/\[\]()<>{}%]+)/g))used.add('/'+m[1])};
+  const c=node.Contents();if(c instanceof L.PDFArray)for(let k=0;k<c.size();k++)scan(c.lookup(k));else if(c)scan(c);
+  for(const k of xo.keys()){const o=xo.lookup(k);if(used.has(k.toString())&&o.dict.get(N('Subtype'))===N('Form')&&!o.dict.has(N('Resources')))scan(o)}
+  const x2=cx.obj({}),r2=res.clone();for(const k of xo.keys())if(used.has(k.toString()))x2.set(k,xo.get(k));
+  r2.set(N('XObject'),x2);node.set(N('Resources'),r2);
+}
+async function makePdf(list,cache){
+  const out=await L.PDFDocument.create(),got=new Map(),burn=$('burn').checked&&pages.some(p=>p.crop),flat=new Set(burn?list.filter(p=>p.crop):[]);
+  for(const s of new Set(list.map(p=>p.s))){
+    if(!cache.has(s))cache.set(s,await L.PDFDocument.load(s.data,{updateMetadata:false}));
+    const doc=cache.get(s),mine0=list.filter(p=>p.s===s&&!flat.has(p)),keep=new Set(mine0.map(p=>p.i)),undo=strip(doc,keep);
+    if(burn)for(const i of keep)try{prune(doc,i)}catch(e){console.error(e);for(const p of mine0)if(p.i===i)flat.add(p);doc.getPage(i).node.dict.clear()}
+    const mine=mine0.filter(p=>!flat.has(p)),cp=await out.copyPages(doc,mine.map(p=>p.i));undo();
+    mine.forEach((p,k)=>got.set(p,cp[k]));
+  }
+  for(const p of list){
+    if(flat.has(p)){
+      let v;const c=await paint(p,x=>atDpi(300)(v=x)),im=await out.embedJpg(await(await encode(c,'image/jpeg')).arrayBuffer());
+      out.addPage([v.width,v.height]).drawImage(im,{x:0,y:0,width:v.width,height:v.height});continue;
+    }
+    const g=got.get(p);
+    if(p.rot)g.setRotation(L.degrees((g.getRotation().angle+p.rot)%360));
+    if(p.crop){const q=cropRect(p,await p.s.doc.getPage(p.i+1));g.setCropBox(q[0],q[1],q[2]-q[0],q[3]-q[1])}
+    out.addPage(g);
+  }
+  return new Blob([await out.save()],{type:'application/pdf'});
+}
+async function deliver(filename,data){
+  if(!window.claude?.use){
+    if(window.top!==window)throw{code:'preview'};
+    /* 저장할 곳을 묻는 창. 띄울 수 없으면 다운로드 폴더로 받는다 */
+    if(window.showSaveFilePicker){
+      let h=null;try{h=await showSaveFilePicker({suggestedName:filename})}catch(e){if(e.name==='AbortError')throw{code:'declined'};console.warn(e)}
+      if(h){const w=await h.createWritable();try{await w.write(data);await w.close()}catch(e){await w.abort().catch(()=>{});throw e}return`${h.name} 파일을 저장했어요.`}
+    }
+    const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);return`${filename} 파일을 다운로드 폴더로 받았어요. Ctrl+J를 누르면 받은 파일을 볼 수 있습니다.`;
+  }
+  const d=await claude.use('downloads');if(!d)throw{code:'unavailable'};
+  await d.save({filename,data});return`${filename} 저장을 시작했어요.`;
+}
+const WEB='https://jufeen-ai.github.io/pdf-editor/';
+/* 저장할 수 없는 화면이면 작업을 시작하기 전에 알린다 */
+const notice=(t,link)=>{const n=$('notice');n.textContent=t;if(link){const a=document.createElement('a');a.href=WEB;a.target='_blank';a.rel='noopener';a.textContent=WEB;n.append(' ',a)}n.hidden=false};
+addEventListener('load',async()=>{
+  if(window.claude?.use){try{if(!await claude.use('downloads'))notice('이 링크에서는 편집만 되고 저장은 안 됩니다. 저장까지 하려면 이 주소에서 여세요:',true)}catch{}}
+  else if(window.top!==window)notice('미리보기 화면에서는 저장할 수 없습니다. 크롬이나 엣지에서 이 주소로 여세요:',true);
+});
+const why=e=>({stopped:'중지했어요.',declined:'저장을 취소했어요.',rate_limited:'저장 창이 이미 열려 있어요. 잠시 뒤 다시 눌러 주세요.',unavailable:`이 링크에서는 저장할 수 없어요. ${WEB} 에서 열면 저장됩니다.`,preview:`미리보기에서는 저장할 수 없어요. ${WEB} 에서 열면 저장됩니다.`,extension_not_enabled:'이 화면에서는 이 형식을 저장할 수 없어요.'}[e.code]||(e.name==='EncryptedPDFError'||/encrypt/i.test(e.message||'')?'보안 설정된 PDF가 섞여 있어 새 PDF로 저장할 수 없어요. 이미지 변환은 됩니다.':`저장하지 못했어요. ${e.message||''}`));
+async function save(){
+  if(busy)return;
+  let list;try{list=jobs()}catch(e){return say(e.message,true)}
+  const img=tab==='img',fmt=$('fmt').value,dpi=+$('dpi').value,ext=img?fmt:'pdf',shrunk={n:0};
+  const locked=!img&&list.flatMap(j=>j.pages).find(p=>p.s.locked);
+  if(locked)return say(`"${locked.s.name}"은(는) 편집이 제한된(보안 설정) PDF라 새 PDF로 저장할 수 없어요. 이미지 변환은 됩니다.`,true);
+  let ok=false;const now=pages;busy=true;cancel=false;sync();$('prog').hidden=false;$('pbar').value=0;say('만드는 중…');
+  try{
+    const zip=list.length>1&&new JSZip(),cache=new Map();let blob;
+    for(let i=0;i<list.length;i++){
+      if(cancel)throw{code:'stopped'};
+      const j=list[i];if(list.length>1)say(`${i+1} / ${list.length} 만드는 중…`);
+      blob=img?await makeImage(j.pages[0],fmt,dpi,shrunk):await makePdf(j.pages,cache);
+      if(zip)zip.file(`${j.name}.${ext}`,blob);
+      $('pbar').value=(i+1)/list.length;await new Promise(r=>setTimeout(r));
+    }
+    if(zip)blob=await zip.generateAsync({type:'blob',compression:'STORE'});
+    if(cancel)throw{code:'stopped'};
+    const base=($('name').value.trim()||'정리한 문서').replace(/[\\/:*?"<>|]/g,'_'),file=zip?base+'.zip':`${base}.${ext}`;
+    say('저장 확인을 기다리는 중…');const done=await deliver(file,blob);
+    ok=true;if(new Set(list.flatMap(j=>j.pages)).size===now.length)saved=now;
+    say(done+(shrunk.n?` ${shrunk.n}쪽은 크기가 너무 커서 해상도를 낮췄어요.`:''));
+  }catch(e){
+    console.error(e);
+    say(why(e),!['stopped','declined'].includes(e.code));
+  }
+  busy=false;$('prog').hidden=true;sync();return ok;
+}
+
+/* 새 작업: 마지막으로 전체를 저장한 뒤 바뀐 것이 없으면 묻지 않는다 */
+function reset(){
+  for(const s of srcs)s.doc.loadingTask.destroy();
+  eyes.disconnect();cards.clear();queue=[];srcs=[];pages=[];past=[];future=[];sel=new Set();anchor=view=saved=null;
+  $('grid').replaceChildren();$('name').value='정리한 문서';$('pick').value=$('ranges').value='';$('m1').checked=$('i1').checked=true;$('burn').checked=false;
+  $('board').scrollTop=0;sync();say('새 작업을 시작하세요.');$('add').focus();
+}
+function fresh(undoing){
+  if(!pages.length||busy)return;
+  const kept=saved===pages;if(kept&&!undoing)return reset();
+  $('askT').textContent=undoing?'더 되돌리면 새 작업이 됩니다. 새로 시작할까요?':'지금 작업을 저장할까요?';
+  $('askSave').hidden=kept;$('askDrop').textContent=kept?'새로 시작':'저장 안 하고 새로 시작';
+  let list=[],why='';try{list=jobs();if(!list.length)why='선택한 페이지가 없어요.'}catch(e){why=e.message}
+  const k=new Set(list.flatMap(j=>j.pages)).size,n=pages.length;
+  $('askPlan').textContent=why?'':`오른쪽 패널 설정대로 ${tab==='pdf'?'PDF':$('fmt').value.toUpperCase()+' 이미지'} ${list.length}개로 저장합니다.`;
+  $('askWarn').textContent=why?`지금 설정으로는 저장할 수 없어요. ${why}`:k<n?`전체 ${n}쪽 중 ${k}쪽만 저장되고 나머지는 지워집니다.`:'';
+  $('askPlan').hidden=!!why;if(kept){$('askPlan').textContent='지금 작업은 이미 저장했습니다.';$('askPlan').hidden=false;$('askWarn').textContent=''}$('askWarn').hidden=!$('askWarn').textContent;$('askSave').disabled=!!why;$('ask').showModal();
+}
+
+/* 편집 */
+const turn=(d,ids=sel)=>change(pages.map(p=>ids.has(p.id)?{...p,rot:(p.rot+d+360)%360}:p));
+const remove=(ids=sel)=>{const n=ids.size;change(pages.filter(p=>!ids.has(p.id)));say(`${n}쪽을 뺐어요. 실행 취소로 되돌릴 수 있어요.`)};
+function step(d){
+  const a=[...pages],on=p=>p&&sel.has(p.id),idx=a.map((_,i)=>i);if(d>0)idx.reverse();
+  let moved=false;for(const i of idx)if(on(a[i])&&a[i+d]&&!on(a[i+d])){[a[i],a[i+d]]=[a[i+d],a[i]];moved=true}
+  if(moved){change(a);cards.get((d<0?picked()[0]:picked().at(-1)).id).el.scrollIntoView({block:'nearest'})}
+}
+/* 처음 파일을 연 시점까지 되돌리면 빈 화면이 되므로 그 전에 묻는다 */
+const back=()=>past.length===1&&!past[0].length&&pages.length?fresh(true):travel(past,future);
+function drop(target,after){
+  const ids=sel,mv=picked();if(ids.has(target))return;
+  const rest=pages.filter(p=>!ids.has(p.id)),at=rest.findIndex(p=>p.id===target)+(after?1:0);
+  change([...rest.slice(0,at),...mv,...rest.slice(at)]);
+}
+function toggle(id,shift){
+  const i=pages.findIndex(p=>p.id===id),a=pages.findIndex(p=>p.id===anchor);
+  if(shift&&a>=0)for(let k=Math.min(a,i);k<=Math.max(a,i);k++)sel.add(pages[k].id);
+  else{sel.has(id)?sel.delete(id):sel.add(id);anchor=id}
+  sync();
+}
+
+const on=(i,f,e='click')=>$(i).addEventListener(e,f);
+on('add',()=>$('file').click());on('add2',()=>$('file').click());
+on('file',e=>{open(e.target.files);e.target.value=''},'change');
+on('all',()=>{sel=sel.size===pages.length?new Set():new Set(pages.map(p=>p.id));sync()});
+on('pick',()=>{try{sel=new Set(parse($('pick').value).flat().map(i=>pages[i].id));say('')}catch(e){say(e.message,true)}sync()},'change');
+on('rl',()=>turn(-90));on('rr',()=>turn(90));on('del',()=>remove());on('fw',()=>step(-1));on('bw',()=>step(1));
+on('undo',back);on('redo',()=>travel(future,past));
+on('size',()=>{$('grid').style.setProperty('--w',$('size').value+'px')},'input');
+on('size',()=>{for(const k of cards.values())if(k.seen)want(k)},'change');
+on('tpdf',()=>{tab='pdf';sync()});on('timg',()=>{tab='img';sync()});on('save',save);on('stop',()=>{cancel=true});
+on('fresh',()=>fresh());on('burn',()=>{saved=null},'change');on('askNo',()=>$('ask').close());on('askDrop',()=>{$('ask').close();reset()});on('askSave',async()=>{$('ask').close();if(await save())reset()});
+document.querySelector('aside').addEventListener('input',sync);
+for(const i of['fmt','dpi','psize','pmargin']){try{const v=localStorage.getItem('pdf-'+i);if(v)$(i).value=v}catch{}on(i,()=>{try{localStorage.setItem('pdf-'+i,$(i).value)}catch{}},'change')}
+
+on('psize',relayout,'change');on('pmargin',relayout,'change');
+
+const grid=$('grid'),idOf=e=>{const c=e.target.closest?.('.pg');return c?+c.dataset.id:null};
+grid.addEventListener('click',e=>{const id=idOf(e);if(id===null)return;e.target.closest('.see')?show(id):toggle(id,e.shiftKey)});
+grid.addEventListener('dblclick',e=>{const id=idOf(e);if(id!==null&&!e.target.closest('.see'))show(id)});
+grid.addEventListener('keydown',e=>{
+  const id=idOf(e);if(id===null||e.target.closest('.see'))return;
+  if(e.key===' '){e.preventDefault();toggle(id,e.shiftKey)}else if(e.key==='Enter')show(id);
+  else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();e.target[e.key==='ArrowRight'?'nextElementSibling':'previousElementSibling']?.focus()}
+});
+let dragging=false;const board=$('board');
+const clear=()=>document.querySelectorAll('.before,.after').forEach(e=>e.classList.remove('before','after'));
+const side=(c,e)=>{const r=c.getBoundingClientRect();return e.clientX>r.left+r.width/2};
+grid.addEventListener('dragstart',e=>{const id=idOf(e);if(id===null||busy)return e.preventDefault();if(!sel.has(id)){sel=new Set([id]);anchor=id;sync()}dragging=true;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','');for(const p of picked())cards.get(p.id).el.classList.add('drag')});
+grid.addEventListener('dragend',()=>{dragging=false;clear();document.querySelectorAll('.drag').forEach(e=>e.classList.remove('drag'))});
+document.addEventListener('dragover',e=>{
+  e.preventDefault();clear();
+  if(!dragging)return board.classList.add('over');
+  const r=board.getBoundingClientRect();if(e.clientY<r.top+60)board.scrollTop-=14;else if(e.clientY>r.bottom-60)board.scrollTop+=14;
+  const c=e.target.closest?.('.pg');if(c)c.classList.add(side(c,e)?'after':'before');
+});
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget)board.classList.remove('over')});
+document.addEventListener('drop',e=>{
+  e.preventDefault();board.classList.remove('over');clear();
+  if(!dragging)return open(e.dataTransfer.files);
+  const c=e.target.closest?.('.pg');if(c)drop(+c.dataset.id,side(c,e));
+});
+document.addEventListener('keydown',e=>{
+  if(e.target.matches('input:not([type=radio]):not([type=range]),select')||busy||document.querySelector('dialog[open]'))return;
+  const c=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
+  if(c&&k==='z'){e.preventDefault();e.shiftKey?travel(future,past):back()}
+  else if(c&&k==='y'){e.preventDefault();travel(future,past)}
+  else if(c&&k==='a'){e.preventDefault();sel=new Set(pages.map(p=>p.id));sync()}
+  else if(e.key==='Delete'&&sel.size)remove();
+  else if(e.key==='Escape'){sel.clear();sync()}
+});
+
+/* 크게 보기 */
+let turnNo=0;
+async function show(id){
+  view=id;const i=pages.findIndex(p=>p.id===id),p=pages[i],no=++turnNo;if(!p)return $('dlg').close();
+  $('dt').textContent=`${i+1} / ${pages.length}쪽`;$('dp').disabled=!i;$('dn').disabled=i===pages.length-1;
+  for(const b of['dl','dr','dk','dx'])$(b).disabled=busy;
+  if(!$('dlg').open)$('dlg').showModal();
+  const s=$('stage'),r=Math.min(2,devicePixelRatio||1);
+  try{const c=await paint(p,v=>Math.min((s.clientWidth-32)/v.width,(s.clientHeight-32)/v.height)*r);if(no===turnNo){c.style.width=c.width/r+'px';s.replaceChildren(c)}}catch(e){s.textContent='이 페이지를 표시할 수 없어요.'}
+}
+const near=d=>{const p=pages[pages.findIndex(p=>p.id===view)+d];if(p)show(p.id)};
+on('dp',()=>near(-1));on('dn',()=>near(1));on('dc',()=>$('dlg').close());
+on('dl',()=>{turn(-90,new Set([view]));show(view)});on('dr',()=>{turn(90,new Set([view]));show(view)});
+on('dx',()=>{const i=pages.findIndex(p=>p.id===view);remove(new Set([view]));const p=pages[Math.min(i,pages.length-1)];p?show(p.id):$('dlg').close()});
+on('dlg',e=>{if(e.key==='ArrowLeft')near(-1);if(e.key==='ArrowRight')near(1)},'keydown');
+
+/* 자르기: B는 화면에 보이는 방향 그대로 [왼쪽, 위, 오른쪽, 아래] 비율 */
+let B,cut=null,grab=null;
+const FULL=[0,0,1,1],whole=()=>B[0]<=0&&B[1]<=0&&B[2]>=1&&B[3]>=1,box=$('box'),sheet=$('sheet');
+box.innerHTML=[[0,0,'nwse'],[.5,0,'ns'],[1,0,'nesw'],[0,.5,'ew'],[1,.5,'ew'],[0,1,'nesw'],[.5,1,'ns'],[1,1,'nwse']].map(([x,y,c])=>`<i data-x="${x}" data-y="${y}" style="left:${x*100}%;top:${y*100}%;cursor:${c}-resize"></i>`).join('');
+function place(){
+  box.style.cssText=`left:${B[0]*100}%;top:${B[1]*100}%;width:${(B[2]-B[0])*100}%;height:${(B[3]-B[1])*100}%`;box.classList.toggle('full',whole());
+  const mm=(a,b)=>Math.round(a*b*25.4/72);
+  $('cpiece').disabled=whole();
+  $('csize').textContent=(cut.made?`${cut.made}쪽 추가됨. `:'')+(whole()?'남길 부분을 마우스로 끌어 지정하세요.':`${mm(B[2]-B[0],cut.w)} × ${mm(B[3]-B[1],cut.h)} mm`);
+}
+function fitSheet(){
+  const s=$('cstage'),f=Math.min((s.clientWidth-48)/cut.w,(s.clientHeight-48)/cut.h);
+  sheet.style.width=cut.w*f+'px';sheet.style.height=cut.h*f+'px';return f;
+}
+addEventListener('resize',()=>{if(cut)fitSheet()});
+async function startCut(list,from){
+  if(!list.length||busy)return;
+  const p=list[0],pg=await p.s.doc.getPage(p.i+1),v=pg.getViewport({scale:1,rotation:(pg.rotate+p.rot)%360});
+  cut={list,from,w:v.width,h:v.height,made:0,last:new Map()};$('cno').textContent='취소';
+  const q=v.convertToViewportRectangle(cropRect(p,pg));
+  B=p.crop?[Math.min(q[0],q[2])/v.width,Math.min(q[1],q[3])/v.height,Math.max(q[0],q[2])/v.width,Math.max(q[1],q[3])/v.height]:[...FULL];
+  $('ct').textContent=`${pages.indexOf(p)+1}쪽 자르기`;$('cn').textContent=list.length;$('cmanyBox').hidden=list.length<2;$('cmany').checked=list.length>1;
+  $('cfree').disabled=!list.some(x=>x.crop);
+  sheet.querySelector('canvas')?.remove();if(!$('cut').open)$('cut').showModal();
+  const fit=fitSheet(),r=Math.min(2,devicePixelRatio||1);place();
+  try{const c=await paint(p,()=>fit*r,true);if(cut?.list===list){c.style.width=c.style.height='100%';sheet.prepend(c)}}catch(e){console.error(e);$('csize').textContent='이 페이지를 표시할 수 없어요.'}
+}
+const MIN=.02,at=e=>{const r=sheet.getBoundingClientRect();return[Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))]};
+sheet.addEventListener('pointerdown',e=>{
+  if(e.button)return;const h=e.target.closest('i'),[x,y]=at(e);sheet.setPointerCapture(e.pointerId);
+  grab=h?{k:'size',hx:+h.dataset.x,hy:+h.dataset.y,b:[...B]}:e.target===box&&!whole()?{k:'move',x,y,b:[...B]}:{k:'new',x,y,b:[...B]};
+});
+sheet.addEventListener('pointermove',e=>{
+  if(!grab)return;const[x,y]=at(e),b=grab.b;
+  if(grab.k==='move'){const w=b[2]-b[0],h=b[3]-b[1],l=Math.min(1-w,Math.max(0,b[0]+x-grab.x)),t=Math.min(1-h,Math.max(0,b[1]+y-grab.y));B=[l,t,l+w,t+h]}
+  else if(grab.k==='size'){B=[...b];if(grab.hx===0)B[0]=Math.min(x,b[2]-MIN);if(grab.hx===1)B[2]=Math.max(x,b[0]+MIN);if(grab.hy===0)B[1]=Math.min(y,b[3]-MIN);if(grab.hy===1)B[3]=Math.max(y,b[1]+MIN)}
+  else{const n=[Math.min(x,grab.x),Math.min(y,grab.y),Math.max(x,grab.x),Math.max(y,grab.y)];B=n[2]-n[0]<MIN||n[3]-n[1]<MIN?[...b]:n}
+  place();
+});
+for(const n of['pointerup','pointercancel'])sheet.addEventListener(n,()=>{grab=null});
+box.addEventListener('keydown',e=>{
+  const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!d)return;e.preventDefault();
+  const[x,y]=d.map(v=>v*.005);
+  if(e.shiftKey){B[2]=Math.min(1,Math.max(B[0]+MIN,B[2]+x));B[3]=Math.min(1,Math.max(B[1]+MIN,B[3]+y))}
+  else{const l=Math.min(1-B[2],Math.max(-B[0],x)),t=Math.min(1-B[3],Math.max(-B[1],y));B=[B[0]+l,B[1]+t,B[2]+l,B[3]+t]}
+  place();
+});
+/* 화면에서 정한 영역을 각 페이지 기준의 비율로 바꾼다 */
+async function regions(to){
+  const b=[...B],got=new Map();
+  for(const p of to){
+    const pg=await p.s.doc.getPage(p.i+1),v=pg.getViewport({scale:1,rotation:(pg.rotate+p.rot)%360}),[x,y,w,h]=baseBox(p,pg);
+    const m=v.convertToPdfPoint(b[0]*v.width,b[1]*v.height),n=v.convertToPdfPoint(b[2]*v.width,b[3]*v.height);
+    got.set(p.id,[(Math.min(m[0],n[0])-x)/w,(Math.min(m[1],n[1])-y)/h,(Math.max(m[0],n[0])-x)/w,(Math.max(m[1],n[1])-y)/h]);
+  }
+  return got;
+}
+const targets=()=>$('cmany').checked?cut.list:[cut.list[0]];
+async function applyCut(off){
+  const to=off?cut.list:targets(),from=cut.from,none=off||whole(),got=none?new Map(to.map(p=>[p.id,null])):await regions(to);
+  $('cut').close();
+  if(!none||to.some(p=>p.crop)){change(pages.map(p=>got.has(p.id)?{...p,crop:got.get(p.id)}:p));say(none?`${to.length}쪽의 자르기를 해제했어요.`:`${to.length}쪽을 잘랐어요.`)}
+  if(from)show(from);
+}
+/* 조각: 원래 페이지는 그대로 두고, 자른 영역을 바로 뒤에 새 페이지로 넣는다 */
+async function addPiece(){
+  const c=cut,to=targets();$('cpiece').disabled=true;const got=await regions(to);if(cut!==c)return;
+  const next=[...pages];
+  for(const p of to){const q={...p,id:nextId++,crop:got.get(p.id)},after=c.last.get(p.id)??p.id;next.splice(next.findIndex(x=>x.id===after)+1,0,q);c.last.set(p.id,q.id)}
+  change(next);c.made+=to.length;$('cno').textContent='닫기';place();say(`조각 ${c.made}쪽을 새 페이지로 추가했어요.`);
+}
+on('cpiece',addPiece);
+on('crop',()=>startCut(picked()));on('dk',()=>{const id=view;$('dlg').close();startCut(pages.filter(p=>p.id===id),id)});
+on('cok',()=>applyCut(false));on('cfree',()=>applyCut(true));on('cno',()=>{const f=cut.from;$('cut').close();if(f)show(f)});
+on('cut',()=>{cut=null;grab=null},'close');
+/* 누끼 화면(nukki.js)이 쓰는 기능. 넣은 이미지는 원래 해상도로, PDF 페이지는 300dpi로 넘긴다 */
+const pageCanvas=p=>paint(p,p.s.im?v=>Math.min(p.s.im.px/p.s.im.box[2],atDpi(1e6)(v)):atDpi(300));
+window.pdfApp={deliver,why,open,picked,pageCanvas,load,script};
+sync();
+}
+</script>
+<script src="nukki.js?v=20261224"></script>
+<script src="box.js?v=20261224"></script>
+<script src="tube.js?v=20261224"></script>
+<script>
+{
+/* 3D 이미지 앱: 상자와 튜브 화면을 오간다. 오가는 동안 각자 하던 작업은 남고, 닫으면 둘 다 비운다 */
+const V=window.view3d;let now='box';try{if(localStorage.getItem('pdf-3d')==='tube')now='tube'}catch{}
+document.getElementById('open3d').addEventListener('click',()=>V[now].enter());
+for(const b of document.querySelectorAll('[data-go]'))b.addEventListener('click',()=>{
+  const k=b.dataset.go;if(k===now||V[now].busy())return;V[now].leave();now=k;try{localStorage.setItem('pdf-3d',k)}catch{}V[k].enter();
+});
+}
+</script>
+</body>
+</html>
