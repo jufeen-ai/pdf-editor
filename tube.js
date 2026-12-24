@@ -83,7 +83,7 @@ void main(){
   if(metal>.5){vec3 a=normalize(vA),t=cross(a,e);float q=length(t);t/=max(q,.001);float x=dot(n,t),w=.5+.5*clamp(dot(t,l)*4.,-1.,1.);
     vec3 m=mix(sheen(-x),sheen(x),w),p=mix(vec3(.30,.29,.28),vec3(.80,.82,.82),smoothstep(-.3,1.,f));
     /* 끝면처럼 축을 향한 면과, 팁을 정면으로 볼 때는 부드러운 명암으로 */
-    m=mix(p,m,smoothstep(.12,.5,q)*(1.-smoothstep(.55,.9,abs(dot(n,a)))));if(groove>0.){float r=vM.y-groove;m*=1.-.35*exp(-pow((r+.55)/.25,2.));m=mix(m,vec3(.93),.85*exp(-pow(r/.3,2.)));}
+    m=mix(p,m,smoothstep(.12,.5,q)*(1.-smoothstep(.55,.9,abs(dot(n,a)))));if(groove>0.){float r=vM.y-groove;m*=1.-.24*exp(-pow(r/.13,2.));}
     /* 색 있는 금속은 어두운 곳일수록 색이 진해진다 */
     float y=dot(m,vec3(.3,.6,.1));c=pow(c,vec3(1.+.4*(1.-smoothstep(.1,.6,y))))*m*1.04;c=mix(c,vec3(1.),.35*smoothstep(.86,1.,y));}
   else{c*=pow(s,2.2);vec3 h=normalize(l+e);c+=gloss*(.5*pow(max(dot(n,h),0.),60.)+.25*sb(reflect(-e,n).y,.62,.9,.08));}
@@ -107,7 +107,7 @@ const arc=(cx,cy,r,a,b,n=6)=>Array.from({length:n+1},(_,k)=>{const t=a+(b-a)*k/n
 /* ---------- 팁 샘플. y=0이 튜브 어깨, 아래로 내려간다. R은 튜브 반지름 ---------- */
 const CAPS={
   short:{name:'짧은 원뿔형',make:(R,o)=>[lathe([[R*.68,0],[R*.70,-.5],...arc(R*.5-1.2,-20+1.2,1.2,0,-Q),[0,-20]],{...o,ribs:o.metal?0:48})],len:20},
-  cone:{name:'긴 원뿔형',make:(R,o)=>[lathe([[R*.755,0],[R*.76,-.3],[R*.715,-2.6],[R*.685,-5],[R*.665,-7.2],[R*.64,-7.45],[R*.64,-7.75],[R*.655,-8],[R*.60,-13],[R*.545,-19],[R*.49,-26],...arc(R*.42-1.1,-36+1.1,1.1,0,-Q),[0,-36]],o.metal?{...o,groove:7.6}:o)],len:36},
+  cone:{name:'긴 원뿔형',make:(R,o)=>[lathe([[R*.755,0],[R*.76,-.3],[R*.715,-2.6],[R*.685,-5],[R*.659,-7.6],[R*.60,-13],[R*.545,-19],[R*.49,-26],...arc(R*.42-1.1,-36+1.1,1.1,0,-Q),[0,-36]],o.metal?{...o,groove:7.6}:o)],len:36},
   screw:{name:'돌림형',make:(R,o)=>[lathe([[R*.66,0],[R*.68,-.4],...arc(R*.68-1,-15+1,1,0,-Q),[0,-15]],{...o,ribs:44})],len:15},
   stand:{name:'세우는 넓은 캡',make:(R,o)=>[lathe([[R*.96,.6],[R*.985,0],...arc(R*.985-1.4,-24+1.4,1.4,0,-Q),[0,-24]],o)],len:24},
   flip:{name:'플립형',make:(R,o)=>{const a=lathe([[R*.96,.6],[R*.985,0],[R*.985,-9]],o),b=lathe([[R*.95,-9],[R*.95,-9.6]],{...o,metal:false,color:'#77797c'}),c=lathe([[R*.985,-9.6],...arc(R*.985-2.4,-25+2.4,2.4,0,-Q),[0,-25]],o),g=new T.Group(),t=lathe([[0,.0],...arc(3.2-.6,-.6,.6,Q,0),[3.2,-1.6]],o);t.rotation.x=Q;t.scale.set(1,1,.45);t.position.set(0,-10.4,R*.985+.9);g.add(a,b,c,t);return[g]},len:25},
