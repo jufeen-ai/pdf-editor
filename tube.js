@@ -76,7 +76,7 @@ void main(){
   vec3 n=normalize(vN),e=normalize(-vP),l=normalize(vec3(-.25,.78,.62));if(dot(n,e)<0.)n=-n;
   if(ribs>0.&&vY<.4){float a=fract(vM.x*ribs);n=normalize(n+.55*(a<.5?-1.:1.)*smoothstep(0.,.25,abs(a-.5))*normalize(cross(n,vec3(.001,1.,0.)))*.5);}
   float f=dot(n,l),s=clamp(.84+.22*f,.55,1.02);s*=mix(.74,1.,smoothstep(0.,.62,dot(n,e)));
-  if(vS>.5)s*=.93+.07*smoothstep(.2,.5,abs(fract(vM.y*1.35)-.5)*1.5);
+  if(vS>.5)s*=.93+.07*smoothstep(.2,.5,abs(fract(vM.x*1.2)-.5)*1.5);
   if(ribs>0.&&vY<.4)s*=.84+.16*smoothstep(.1,.5,abs(fract(vM.x*ribs)-.5)*1.5);
   if(groove>0.){s*=1.-.45*exp(-pow((vM.y-groove)/.22,2.));}
   vec3 c=color;if(useMap>.5)c*=texture2D(map,vUv).rgb;
