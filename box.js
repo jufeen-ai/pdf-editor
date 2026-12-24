@@ -197,13 +197,17 @@ function model(d){
 }
 /* 조감도: 앞면을 크게, 윗면과 옆면을 살짝. 바닥 그림자와 반사는 상자에 붙어 함께 돈다 */
 let bird=false,side='R',depthOnly=null,level=false,lk=0,high=14;
+let flip=false;
+/* 뒷면이나 밑면을 볼 때는 상자를 뒤집어 놓은 것으로 보아 글자가 바로 서게 한다 */
+const frame=d=>flip?spin([1,0,0],Math.PI).multiply(upright(d)):upright(d);
+function stand(){if(level)return;if(bird){flip=false;return}const r=(goal??q).clone().multiply(upright(ds[cur]).invert()),u=new T.Vector3(0,1,0).applyQuaternion(r);flip=u.y<-.2||(u.y<=.2&&u.z<0)}
+const rotOf=()=>(goal??q).clone().multiply(frame(ds[cur]).invert()),span=()=>bird?[0,60]:[-60,90];
 /* 눈높이를 h도로. 기울어진 상자는 좌우 방향만 남기고 바로 세운다 */
-const rotOf=()=>(goal??q).clone().multiply(upright(ds[cur]).invert());
-function setEye(h,now){const y=eye3d.read(T,rotOf()).y;high=clamp(h,0,60);level=true;const g=eye3d.rot(T,high,y).multiply(upright(ds[cur]));if(now){q.copy(g);goal=null}else goal=g;redraw()}
-const eyeNow=()=>level?high:clamp(eye3d.read(T,rotOf()).e,0,60);
-function eyeText(){$('bxEye').querySelector('output').textContent=!level?'기울어진 상태':high<.5?'정면 (0도)':`위에서 ${Math.round(high)}도`;for(const b of dlg.querySelectorAll('[data-lv]'))b.setAttribute('aria-pressed',level&&Math.abs(high-b.dataset.lv)<.5)}
+function setEye(h,now){stand();const y=eye3d.read(T,rotOf()).y;high=clamp(h,...span());level=true;const g=eye3d.rot(T,high,y).multiply(frame(ds[cur]));if(now){q.copy(g);goal=null}else goal=g;redraw()}
+const eyeNow=()=>{if(level)return high;stand();return clamp(eye3d.read(T,rotOf()).e,...span())};
+function eyeText(){let e=high,ok=level;if(!level){stand();const r=rotOf();ok=Math.abs(new T.Vector3(0,1,0).applyQuaternion(r).x)<.03;e=eye3d.read(T,r).e}e=Math.round(e);$('bxEye').querySelector('output').textContent=!ok?'기울어진 상태':!e?'정면 (0도)':`${e>0?'위':'아래'}에서 ${Math.abs(e)}도`}
 const stretch=()=>bird?+$('bxThick').value/100:1;
-function setBird(v){bird=v;$('bxBird').setAttribute('aria-pressed',v);$('bxBirdOpt').hidden=!v;$('bxEye').hidden=!v||mode!=='3d'||!ds.length;level=v;if(!v)lk=0;view.style.filter=$('bxShadow').checked&&!v?'drop-shadow(0 16px 16px #0004)':'none'}
+function setBird(v){bird=v;$('bxBird').setAttribute('aria-pressed',v);$('bxBirdOpt').hidden=!v;level=v;if(v)flip=false;view.style.filter=$('bxShadow').checked&&!v?'drop-shadow(0 16px 16px #0004)':'none'}
 const upright=d=>d.L.turn?spin([0,0,1],Math.PI/2):new T.Quaternion();
 const size=(d,th)=>{const[a,b,c]=d.model.dim;return d.L.turn?[b,a,c*th]:[a,b,c*th]};
 /* 접힌 상자를 그대로 본떠 바닥 아래에 뒤집어 놓는다 */
@@ -239,9 +243,9 @@ function draw3d(w,h,pr,pad=0){
   l.forEach((d,i)=>{
     const m=d.model;for(const j of m.joints)j(t);m.body.scale.z=1;m.body.position.set(-m.flat.c[0]*(1-u),m.flat.c[1]*(1-u),m.dim[2]*th/2*u);if(m.ground)m.ground.U.visible=false;m.root.quaternion.copy(q);scene.clear();scene.add(m.root);m.root.updateMatrixWorld(true);
     for(const f of m.faces){f.m.getWorldQuaternion(qq);nv.set(0,0,f.s).applyQuaternion(qq);const s=clamp(.8+.24*nv.dot(L1),.68,1)*(f.s<0?.93:1)*(bird?1+.09*u:1);f.m.material.color.setScalar(Math.min(1,s)).convertSRGBToLinear()}
-    cam.aspect=cw/ch;const half=Math.tan(cam.fov/2*Math.PI/180);cam.position.z=R*(1.03+.05*(1-u))/zoom/(half*Math.min(1,cam.aspect))+R*.2;
+    cam.aspect=cw/ch;const half=Math.tan(cam.fov/2*Math.PI/180);cam.position.z=R*(1.03+.05*(1-u))/zoom/(half*Math.min(1,cam.aspect))*(1+.07*lk)+R*.2;
     if(bird){const z=far/zoom;cam.position.z+=(z-cam.position.z)*ease(t,.6,1);let lo=0;const s=size(d,th),v=new T.Vector3(),rot=q.clone().multiply(upright(d).invert()),n=eye3d.lean(T,rot,lk);for(let j=0;j<8;j++){v.set(s[0]/2*(j&1?1:-1),s[1]/2*(j&2?1:-1),s[2]/2*(j&4?1:-1)).applyQuaternion(rot);lo=Math.max(lo,-v.y/(cam.position.z-v.z+n[0]*v.x+n[1]*v.y))}d.foot=ch/2*(1+(lo+hh*.12/cam.position.z)/half)}
-    m.body.scale.z=th;cam.near=cam.position.z*.05;cam.far=cam.position.z*4+R*4;eye3d.apply(cam,bird?eye3d.lean(T,q.clone().multiply(upright(d).invert()),lk):[0,0]);
+    m.body.scale.z=th;cam.near=cam.position.z*.05;cam.far=cam.position.z*4+R*4;eye3d.apply(cam,eye3d.lean(T,q.clone().multiply(upright(d).invert()),lk));
     const x=pd+(i%c)*cw+(i>=c*(r-1)?(c*r-l.length)*cw/2:0),y=h-((i/c|0)+1)*ch;ren.setViewport(x,y,cw,ch);ren.setScissor(x,y,cw,ch);ren.setScissorTest(true);
     if(solid>0){
       const g=ground(d),s=size(d,th),up=g.uni.uUp.value.set(0,1,0).applyQuaternion(q.clone().multiply(upright(d).invert())),see=solid*clamp((up.z*cam.position.z+s[1]/2)/(s[1]*.4),0,1);
@@ -259,8 +263,8 @@ function step(){
   if(!dlg.open||mode!=='3d'||!ren||!ds.length)return;
   if(goal){q.slerp(goal,.22);if(q.angleTo(goal)<.004){q.copy(goal);goal=null}}
   if(dlg.dataset.test)dlg.dataset.q=(goal??q).toArray().join();
-  const to=bird&&level?1:0;lk+=(to-lk)*.22;if(Math.abs(to-lk)<.01)lk=to;
-  draw3d(stage.clientWidth,stage.clientHeight,Math.min(2,devicePixelRatio||1),58);labels();if(bird)eyeText();if(goal||lk!==to)redraw();
+  const to=level?1:0;lk+=(to-lk)*.22;if(Math.abs(to-lk)<.01)lk=to;
+  draw3d(stage.clientWidth,stage.clientHeight,Math.min(2,devicePixelRatio||1),58);labels();eyeText();if(goal||lk!==to)redraw();
 }
 let queued=false;const redraw=()=>{if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;mode==='3d'?step():drawFlat()})}};
 function labels(){const l=shown(),box=$('bxTags');box.replaceChildren();if(l.length<2||!$('bxNames').checked)return;for(const d of l){const s=document.createElement('span');s.textContent=d.name;s.style.left=d.cell[0]+d.cell[2]/2+'px';s.style.top=(bird?Math.min(d.cell[3]-94,d.foot+18):d.cell[1]+d.cell[3]-94)+'px';box.append(s)}}
@@ -305,7 +309,7 @@ function dims(){
   $('bxSize').textContent=d.mm?`상자 크기 약 ${v.map(x=>Math.round(x)).join(' × ')} mm`:'이미지라서 실제 크기는 알 수 없고 비율만 맞춥니다.';
 }
 function sync(){
-  const on=ds.length>0,d=ds[cur];$('bxEmpty').hidden=on;view.hidden=!on||mode!=='3d';flat.hidden=!on||mode==='3d';$('bxTags').hidden=mode!=='3d';$('bxNudge').hidden=!on||mode!=='3d';$('bxEye').hidden=!on||mode!=='3d'||!bird;
+  const on=ds.length>0,d=ds[cur];$('bxEmpty').hidden=on;view.hidden=!on||mode!=='3d';flat.hidden=!on||mode==='3d';$('bxTags').hidden=mode!=='3d';$('bxNudge').hidden=!on||mode!=='3d';$('bxEye').hidden=!on||mode!=='3d';
   for(const b of dlg.querySelectorAll('[data-need]'))b.disabled=!on||busy;$('bxOpen').disabled=$('bxOpen2').disabled=$('bxDemo').disabled=busy;for(const b of dlg.querySelectorAll('[data-go]'))b.disabled=busy;
   $('bxT3').setAttribute('aria-pressed',mode==='3d');$('bxT2').setAttribute('aria-pressed',mode!=='3d');$('bx3').hidden=mode!=='3d';$('bx2').hidden=mode==='3d';
   $('bxName').textContent=on?(ds.length>1?`시안 ${ds.length}개`:d.name):'';
@@ -416,7 +420,6 @@ try{const v=localStorage.getItem('pdf-bxStep');if(v)$('bxStep').value=v}catch{}
 $('bxStep').addEventListener('change',()=>{try{localStorage.setItem('pdf-bxStep',$('bxStep').value)}catch{}});
 for(const b of dlg.querySelectorAll('[data-ang]'))b.addEventListener('click',()=>{const v=b.dataset.ang==='bird';setBird(v);if(v){high=14;play++;$('bxFold').value=100}goal=angle(b.dataset.ang);zoom=1;redraw()});
 for(const b of dlg.querySelectorAll('[data-side]'))b.addEventListener('click',()=>{side=b.dataset.side;for(const o of dlg.querySelectorAll('[data-side]'))o.setAttribute('aria-pressed',o===b);level=true;goal=angle('bird');redraw()});
-for(const b of dlg.querySelectorAll('[data-lv]'))b.addEventListener('click',()=>setEye(+b.dataset.lv));
 for(const b of dlg.querySelectorAll('[data-eye]')){const s=+b.dataset.eye;eye3d.hold(b,()=>setEye(eyeNow()+s*$('bxStep').value),d=>setEye(eyeNow()+s*d*24,true))}
 on('bxThick',()=>{$('bxThickV').textContent=$('bxThick').value+'%';redraw()},'input');on('bxRef',redraw,'change');
 for(const i of['bxOpen','bxOpen2'])on(i,()=>$('bxFile').click());

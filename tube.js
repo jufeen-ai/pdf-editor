@@ -70,8 +70,6 @@ function flatten(){
 const VS=`attribute vec2 mm;attribute float seal;varying vec2 vUv,vM;varying vec3 vN;varying vec3 vP;varying float vS,vY;void main(){vUv=uv;vM=mm;vS=seal;vY=abs(normal.y);vN=normalMatrix*normal;vec4 p=modelViewMatrix*vec4(position,1.);vP=p.xyz;gl_Position=projectionMatrix*p;}`;
 const FS=`uniform sampler2D map;uniform float useMap,gloss,metal,ribs,groove;uniform vec3 color;varying vec2 vUv,vM;varying vec3 vN,vP;varying float vS,vY;
 float sb(float x,float a,float b,float e){return smoothstep(a-e,a+e,x)-smoothstep(b-e,b+e,x);}
-/* 스튜디오 조명을 흉내 낸 반사: 위쪽 큰 조명, 옆 띠 조명, 어두운 벽 */
-float env(vec3 r){float y=r.y,v=.34+.30*smoothstep(-.9,.2,y);v+=.78*sb(y,.50,.86,.07);v+=.62*sb(y,-.42,-.10,.09);v-=.40*sb(y,.10,.46,.07);v+=.22*sb(r.x,.45,.8,.12);return v+.28*smoothstep(-.6,-1.,y);}
 void main(){
   vec3 n=normalize(vN),e=normalize(-vP),l=normalize(vec3(-.25,.78,.62));if(dot(n,e)<0.)n=-n;
   if(ribs>0.&&vY<.4){float a=fract(vM.x*ribs);n=normalize(n+.55*(a<.5?-1.:1.)*smoothstep(0.,.25,abs(a-.5))*normalize(cross(n,vec3(.001,1.,0.)))*.5);}
@@ -80,7 +78,7 @@ void main(){
   if(ribs>0.&&vY<.4)s*=.84+.16*smoothstep(.1,.5,abs(fract(vM.x*ribs)-.5)*1.5);
   if(groove>0.){s*=1.-.45*exp(-pow((vM.y-groove)/.22,2.));}
   vec3 c=color;if(useMap>.5)c*=texture2D(map,vUv).rgb;
-  if(metal>.5){vec3 r=reflect(-e,n);c*=env(r)*mix(.8,1.,s);c+=.35*pow(max(dot(r,l),0.),30.);}
+  if(metal>.5){float k=smoothstep(-.35,1.,f);c*=mix(.5,1.06,k)*mix(.78,1.,smoothstep(0.,.7,dot(n,e)));if(groove>0.)c*=s;c+=color*.16*pow(max(dot(n,normalize(l+e)),0.),9.);}
   else{c*=pow(s,2.2);vec3 h=normalize(l+e);c+=gloss*(.5*pow(max(dot(n,h),0.),60.)+.25*sb(reflect(-e,n).y,.62,.9,.08));}
   gl_FragColor=vec4(clamp(c,0.,1.),1.);
   #include <encodings_fragment>
@@ -106,7 +104,7 @@ const CAPS={
   stand:{name:'세우는 넓은 캡',make:(R,o)=>[lathe([[R*.96,.6],[R*.985,0],...arc(R*.985-1.4,-24+1.4,1.4,0,-Q),[0,-24]],o)],len:24},
   flip:{name:'플립형',make:(R,o)=>{const a=lathe([[R*.96,.6],[R*.985,0],[R*.985,-9]],o),b=lathe([[R*.95,-9],[R*.95,-9.6]],{...o,metal:false,color:'#77797c'}),c=lathe([[R*.985,-9.6],...arc(R*.985-2.4,-25+2.4,2.4,0,-Q),[0,-25]],o),g=new T.Group(),t=lathe([[0,.0],...arc(3.2-.6,-.6,.6,Q,0),[3.2,-1.6]],o);t.rotation.x=Q;t.scale.set(1,1,.45);t.position.set(0,-10.4,R*.985+.9);g.add(a,b,c,t);return[g]},len:25},
   nozzle:{name:'뾰족 노즐형',make:(R,o)=>[lathe([[R*.68,0],[R*.7,-.4],...arc(R*.7-1,-10+1,1,0,-Q),[R*.36,-10]],{...o,ribs:44}),lathe([[R*.36,-10],[R*.33,-11],[R*.15,-36],...arc(R*.15-.6,-38+.6,.6,0,-Q),[0,-38]],o)],len:38}};
-const FIN={silver:{name:'은색',color:'#eeebe6',metal:1,sw:'linear-gradient(#fff,#8d8a86 45%,#f4f2ef 60%,#a9a6a2)'},gold:{name:'금색',color:'#eac681',metal:1,sw:'linear-gradient(#fff3d6,#a8813c 45%,#f6dfa9 60%,#b9924c)'},white:{name:'흰색',color:'#ffffff',gloss:.25},black:{name:'검정',color:'#1b1c1f',gloss:.3},custom:{name:'직접 고르기',gloss:.25}};
+const FIN={silver:{name:'은색',color:'#c9cacc',metal:1,sw:'linear-gradient(#dcdddf,#b4b5b8)'},gold:{name:'금색',color:'#d9b566',metal:1,sw:'linear-gradient(#e6c886,#c39d4d)'},white:{name:'흰색',color:'#ffffff',gloss:.25},black:{name:'검정',color:'#1b1c1f',gloss:.3},custom:{name:'직접 고르기',gloss:.25}};
 const look=()=>{const f=FIN[finish];return{color:finish==='custom'?custom:f.color,metal:f.metal||(finish==='custom'&&$('capMetal').checked),gloss:f.gloss??0}};
 
 /* ---------- 튜브 몸통 ---------- */
@@ -131,17 +129,16 @@ function build(){
 }
 /* ---------- 바닥에 놓기 ----------
    lie: 앞면이 위로, back: 뒷면이 위로, stand: 팁을 바닥에 대고 선다. 눕힌 튜브는 납작한 접착부도 바닥에 닿게 살짝 기운다 */
-const LV={lie:[[20,'낮게'],[45,'비스듬히'],[75,'위에서'],[90,'바로 위']],stand:[[0,'정면'],[14,'살짝 위'],[30,'위에서'],[50,'높은 위']]};
 const base=p=>p==='stand'?new T.Quaternion():spin([0,0,1],-Math.atan(D.W/2/Math.PI/D.L)*180/Math.PI).multiply(spin([1,0,0],p==='back'?90:-90)).multiply(flatQ());
 const rotOf=()=>(goal??q).clone().multiply(base(pose).invert()),span=()=>pose==='stand'?[0,60]:[5,90];
-function setPose(p){pose=p;level=!!p;if(!p){lk=0;lift()}else{ground();$('lv').innerHTML=LV[p==='stand'?p:'lie'].map(([v,n])=>`<button data-lv="${v}">${n}</button>`).join('')}$('lvBox').hidden=!p;for(const b of dlg.querySelectorAll('[data-pose]'))b.setAttribute('aria-pressed',!!p&&(b.dataset.pose==='stand')===(p==='stand'));sync()}
+function setPose(p){pose=p;level=!!p;if(!p){lk=0;lift()}else ground();for(const b of dlg.querySelectorAll('[data-pose]'))b.setAttribute('aria-pressed',!!p&&(b.dataset.pose==='stand')===(p==='stand'));sync()}
 function setEye(h,now,y){
   /* 처음 누르면 지금 보이는 모습에 가장 가까운 자세로 바닥에 놓는다 */
   if(!pose){const g=goal??q,u=new T.Vector3(0,1,0).applyQuaternion(g),f=new T.Vector3(0,0,1).applyQuaternion(g);setPose(u.y>.7?'stand':f.z<-.05?'back':'lie');const d=h-high;high=eye3d.read(T,rotOf()).e;h=high+d}
   y??=eye3d.read(T,rotOf()).y;high=clamp(h,...span());level=true;const g=eye3d.rot(T,high,y).multiply(base(pose));if(now){q.copy(g);goal=null}else goal=g;redraw();
 }
 const eyeNow=()=>!pose?high:level?high:clamp(eye3d.read(T,rotOf()).e,...span());
-function eyeText(){$('eye').querySelector('output').textContent=!pose?'바닥에 놓기':!level?'기울어진 상태':high<.5?'정면 (0도)':high>89.5?'바로 위 (90도)':`위에서 ${Math.round(high)}도`;for(const b of dlg.querySelectorAll('[data-lv]'))b.setAttribute('aria-pressed',level&&Math.abs(high-b.dataset.lv)<.5)}
+function eyeText(){$('eye').querySelector('output').textContent=!pose?'바닥에 놓기':!level?'기울어진 상태':high<.5?'정면 (0도)':high>89.5?'바로 위 (90도)':`위에서 ${Math.round(high)}도`}
 /* 바닥에 닿은 높이와 그림자. 닿은 자리는 진하고 좁게, 튜브 전체는 옅고 넓게 */
 function lift(){rootG?.getObjectByName('floor')?.removeFromParent();if(floor){floor.mesh.geometry.dispose();floor.mesh.material.map.dispose();floor.mesh.material.dispose();floor=null}}
 function ground(){
@@ -261,12 +258,11 @@ for(const n of['pointerup','pointercancel'])V.addEventListener(n,()=>{drag=null}
 const fl=$('flat'),setBack=e=>{D.back=clamp((pos(e)[0]-F.x)/F.k/D.W,0,.9999);build();redraw()};fl.addEventListener('pointerdown',e=>{if(!$('center').checked||busy)return;drag2=true;fl.setPointerCapture(e.pointerId);setBack(e)});fl.addEventListener('pointermove',e=>{if(drag2)setBack(e)});for(const n of['pointerup','pointercancel'])fl.addEventListener(n,()=>{drag2=false});
 const AX={u:[-1,0,0],d:[1,0,0],l:[0,-1,0],r:[0,1,0],cc:[0,0,1],cw:[0,0,-1]},nudge=(k,d)=>{level=false;goal=spin(AX[k],d).multiply(goal??q.clone()).normalize();redraw()};
 for(const b of dlg.querySelectorAll('[data-pose]'))b.addEventListener('click',()=>{const p=b.dataset.pose;setPose(p);zoom=1;setEye(p==='stand'?14:75,false,p==='stand'?-14:14)});
-on('lv',e=>{const b=e.target.closest('[data-lv]');if(b)setEye(+b.dataset.lv)});
 for(const b of dlg.querySelectorAll('[data-eye]')){const s=+b.dataset.eye;eye3d.hold(b,()=>setEye(eyeNow()+s*$('step').value),d=>setEye(eyeNow()+s*d*24,true))}
 for(const b of dlg.querySelectorAll('[data-nudge]'))b.addEventListener('click',()=>nudge(b.dataset.nudge,+$('step').value));
 dlg.addEventListener('keydown',e=>{const k={ArrowUp:'u',ArrowDown:'d',ArrowLeft:'l',ArrowRight:'r'}[e.key];if(!k||!D||mode!=='3d'||e.target.matches('input,select'))return;e.preventDefault();nudge(k,e.shiftKey?1:+$('step').value)});
 addEventListener('resize',()=>{if(dlg.open)redraw()});
-const clear=()=>{lift();if(rootG){rootG.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});rootG=null}pose=null;level=false;lk=0;floor=null;$('lvBox').hidden=true;for(const b of dlg.querySelectorAll('[data-pose]'))b.setAttribute('aria-pressed',false);D=null;art=null;pages=[];mode='3d';say('')},shut=()=>{if(busy)return;clear();dlg.close();window.view3d.box.clear()};
+const clear=()=>{lift();if(rootG){rootG.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});rootG=null}pose=null;level=false;lk=0;floor=null;for(const b of dlg.querySelectorAll('[data-pose]'))b.setAttribute('aria-pressed',false);D=null;art=null;pages=[];mode='3d';say('')},shut=()=>{if(busy)return;clear();dlg.close();window.view3d.box.clear()};
 on('close',shut);dlg.addEventListener('cancel',e=>{e.preventDefault();shut()});
 const enter=async()=>{
   dlg.showModal();sync();if(D)return redraw();

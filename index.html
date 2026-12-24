@@ -40,7 +40,7 @@ h1{margin:0;font:800 25px/1.1 Archivo,"Noto Sans KR",sans-serif;font-stretch:112
   <input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple hidden aria-label="PDF 또는 이미지 파일 선택">
   <p id="notice" role="alert" hidden></p>
 </header>
-<small id="ver">버전 2026-12-24</small>
+<small id="ver">버전 2026-12-24.2</small>
 
 <style>
 .bar{grid-area:bar;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line)}
@@ -251,7 +251,6 @@ dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
       <div><label class="lab" for="bxFold">접기</label><input id="bxFold" type="range" min="0" max="100" step=".5" value="100" data-need><button id="bxPlay" data-need style="width:100%">접히는 과정 보기</button></div>
       <div><span class="lab">보는 각도</span><button data-ang="bird" id="bxBird" data-need aria-pressed="false" style="width:100%;margin-bottom:8px">조감도 (앞면, 윗면, 옆면)</button>
         <div id="bxBirdOpt" hidden><div class="two" role="group" aria-label="보일 옆면"><button data-side="L" aria-pressed="false" data-need>왼쪽 옆면</button><button data-side="R" aria-pressed="true" data-need>오른쪽 옆면</button></div>
-          <span class="lab">눈높이</span><div class="two"><button data-lv="0" data-need>정면</button><button data-lv="14" data-need>살짝 위</button><button data-lv="30" data-need>위에서</button><button data-lv="50" data-need>높은 위</button></div>
           <label class="lab" for="bxThick">두께 강조 <output id="bxThickV">130%</output></label><input id="bxThick" type="range" min="100" max="200" step="5" value="130" data-need><p class="note">조감도에서만 두껍게 보입니다. 100%가 실제 비율입니다.</p>
           <label class="opt"><input type="checkbox" id="bxRef" checked data-need><span>바닥 반사</span></label></div>
         <div class="two"><button data-ang="iso" data-need>앞 비스듬히</button><button data-ang="iso2" data-need>뒤 비스듬히</button><button data-ang="front" data-need>앞면</button><button data-ang="back" data-need>뒷면</button><button data-ang="side1" data-need>옆면 1</button><button data-ang="side2" data-need>옆면 2</button><button data-ang="end1" data-need>왼쪽 뚜껑</button><button data-ang="end2" data-need>오른쪽 뚜껑</button></div></div>
@@ -302,7 +301,7 @@ dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
     <div><span class="lab">팁 모양</span><div id="tu-caps"></div></div>
     <div><span class="lab">팁 색상</span><div id="tu-fins"></div><div id="tu-customBox" hidden style="margin-top:8px"><input type="color" id="tu-capColor" value="#1a335c" aria-label="팁 색"><label class="opt"><input type="checkbox" id="tu-capMetal"><span>금속처럼 반짝이게</span></label></div></div>
     <div><span class="lab">보는 각도</span><div class="two"><button data-need data-ang="photo">제품컷</button><button data-need data-ang="front">앞면</button><button data-need data-ang="back">뒷면</button><button data-need data-ang="side">옆면</button><button data-need data-ang="tip">팁 쪽</button><button data-need data-ang="stand">세워 보기</button></div></div>
-    <div><span class="lab">바닥에 놓고 보기</span><div class="two"><button data-need data-pose="lie" aria-pressed="false">눕혀 놓기</button><button data-need data-pose="stand" aria-pressed="false">세워 놓기</button></div><div id="tu-lvBox" hidden style="margin-top:10px"><span class="lab">눈높이</span><div class="two" id="tu-lv"></div></div></div>
+    <div><span class="lab">바닥에 놓고 보기</span><div class="two"><button data-need data-pose="lie" aria-pressed="false">눕혀 놓기</button><button data-need data-pose="stand" aria-pressed="false">세워 놓기</button></div></div>
     <div><label class="lab" for="tu-step">화살표로 움직이는 간격</label><select id="tu-step"><option value="1">1도</option><option value="5" selected>5도</option><option value="15">15도</option></select></div>
     <div><label class="lab" for="tu-surf">튜브 표면</label><select id="tu-surf"><option value="matte">무광</option><option value="gloss">유광</option></select></div>
     <div><label class="lab" for="tu-base">튜브 바탕색</label><input type="color" id="tu-base" value="#ffffff"></div>
@@ -320,17 +319,17 @@ dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
   <input id="tu-file" type="file" accept=".pdf" hidden aria-label="튜브 시안 PDF 선택">
 </dialog>
 
-<script src="pdf.min.js?v=20261224"></script>
-<script src="pdf-lib.min.js?v=20261224"></script>
-<script src="jszip.min.js?v=20261224"></script>
+<script src="pdf.min.js?v=20261224.2"></script>
+<script src="pdf-lib.min.js?v=20261224.2"></script>
+<script src="jszip.min.js?v=20261224.2"></script>
 <script>
 {
 const $=i=>document.getElementById(i),J=window.pdfjsLib,L=window.PDFLib;
-J.GlobalWorkerOptions.workerSrc='pdf.worker.min.js?v=20261224';
+J.GlobalWorkerOptions.workerSrc='pdf.worker.min.js?v=20261224.2';
 
 /* 한글 글꼴 표와 기본 글꼴은 필요한 문서를 열 때만 불러온다 */
 const loaded={};
-const script=src=>loaded[src]??=new Promise((ok,no)=>{const s=document.createElement('script');s.src=src+'?v=20261224';s.onload=ok;s.onerror=no;document.head.append(s)});
+const script=src=>loaded[src]??=new Promise((ok,no)=>{const s=document.createElement('script');s.src=src+'?v=20261224.2';s.onload=ok;s.onerror=no;document.head.append(s)});
 const bytes=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
 class CMaps{async fetch({name}){await script('cmaps.js');return{cMapData:bytes(self.PDF_CMAPS[name+'.bcmap']),compressionType:J.CMapCompressionType.BINARY}}}
 class Fonts{async fetch({filename}){await script('stdfonts.js');return bytes(self.PDF_FONTS[filename])}}
@@ -568,14 +567,13 @@ async function deliver(filename,data){
   const d=await claude.use('downloads');if(!d)throw{code:'unavailable'};
   await d.save({filename,data});return`${filename} 저장을 시작했어요.`;
 }
-const WEB='https://jufeen-ai.github.io/pdf-editor/';
 /* 저장할 수 없는 화면이면 작업을 시작하기 전에 알린다 */
-const notice=(t,link)=>{const n=$('notice');n.textContent=t;if(link){const a=document.createElement('a');a.href=WEB;a.target='_blank';a.rel='noopener';a.textContent=WEB;n.append(' ',a)}n.hidden=false};
+const notice=t=>{const n=$('notice');n.textContent=t;n.hidden=false};
 addEventListener('load',async()=>{
-  if(window.claude?.use){try{if(!await claude.use('downloads'))notice('이 링크에서는 편집만 되고 저장은 안 됩니다. 저장까지 하려면 이 주소에서 여세요:',true)}catch{}}
-  else if(window.top!==window)notice('미리보기 화면에서는 저장할 수 없습니다. 크롬이나 엣지에서 이 주소로 여세요:',true);
+  if(window.claude?.use){try{if(!await claude.use('downloads'))notice('이 링크에서는 편집만 되고 저장은 안 됩니다. 저장까지 하려면 앱을 보내 준 분에게 웹 주소를 요청하세요.')}catch{}}
+  else if(window.top!==window)notice('미리보기 화면에서는 저장할 수 없습니다. 크롬이나 엣지에서 웹 주소로 직접 여세요.');
 });
-const why=e=>({stopped:'중지했어요.',declined:'저장을 취소했어요.',rate_limited:'저장 창이 이미 열려 있어요. 잠시 뒤 다시 눌러 주세요.',unavailable:`이 링크에서는 저장할 수 없어요. ${WEB} 에서 열면 저장됩니다.`,preview:`미리보기에서는 저장할 수 없어요. ${WEB} 에서 열면 저장됩니다.`,extension_not_enabled:'이 화면에서는 이 형식을 저장할 수 없어요.'}[e.code]||(e.name==='EncryptedPDFError'||/encrypt/i.test(e.message||'')?'보안 설정된 PDF가 섞여 있어 새 PDF로 저장할 수 없어요. 이미지 변환은 됩니다.':`저장하지 못했어요. ${e.message||''}`));
+const why=e=>({stopped:'중지했어요.',declined:'저장을 취소했어요.',rate_limited:'저장 창이 이미 열려 있어요. 잠시 뒤 다시 눌러 주세요.',unavailable:'이 링크에서는 저장할 수 없어요. 앱을 보내 준 분에게 웹 주소를 요청하세요.',preview:'미리보기에서는 저장할 수 없어요. 크롬이나 엣지에서 웹 주소로 직접 여세요.',extension_not_enabled:'이 화면에서는 이 형식을 저장할 수 없어요.'}[e.code]||(e.name==='EncryptedPDFError'||/encrypt/i.test(e.message||'')?'보안 설정된 PDF가 섞여 있어 새 PDF로 저장할 수 없어요. 이미지 변환은 됩니다.':`저장하지 못했어요. ${e.message||''}`));
 async function save(){
   if(busy)return;
   let list;try{list=jobs()}catch(e){return say(e.message,true)}
@@ -794,9 +792,9 @@ window.pdfApp={deliver,why,open,picked,pageCanvas,load,script};
 sync();
 }
 </script>
-<script src="nukki.js?v=20261224"></script>
-<script src="box.js?v=20261224"></script>
-<script src="tube.js?v=20261224"></script>
+<script src="nukki.js?v=20261224.2"></script>
+<script src="box.js?v=20261224.2"></script>
+<script src="tube.js?v=20261224.2"></script>
 <script>
 {
 /* 3D 이미지 앱: 상자와 튜브 화면을 오간다. 오가는 동안 각자 하던 작업은 남고, 닫으면 둘 다 비운다 */
