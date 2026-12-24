@@ -6,38 +6,61 @@ const say=(t,bad)=>{$('msg').textContent=t;$('msg').classList.toggle('bad',!!bad
 let T=null,ren=null,cam=null,q=null,goal=null,zoom=1,level=false,lk=0,high=17,busy=false,state='open',tray=null,unit=null,M=null;
 
 /* ---------- 전개도 읽기 ---------- */
+/* from에서 to까지 칼선(직선과 곡선)을 따라가며 점으로 옮긴다. 광고판 모양이 네모든 반원이든 그대로 읽는다 */
+function trail(all,from,to,skip){
+  const D=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]),left=new Set(all.filter(s=>!skip.includes(s)&&Math.min(s.a[1],s.b[1])>from[1]-1)),o=[from];let at=from;
+  for(let n=0;n<60;n++){
+    if(n&&D(at,to)<.8)return o;let b=null;for(const s of left)for(const[p,r]of[[s.a,0],[s.b,1]]){const d=D(p,at);if(d<.8&&D(s.a,s.b)>.05&&(!b||d<b.d))b={s,r,d}}
+    if(!b)return null;left.delete(b.s);const s=b.s,p=b.r?s.b:s.a,q=b.r?s.a:s.b;
+    if(s.c){const[u,v]=b.r?[s.c[1],s.c[0]]:s.c;for(let i=1;i<=14;i++){const t=i/14,k=1-t;o.push([0,1].map(j=>k*k*k*p[j]+3*k*k*t*u[j]+3*k*t*t*v[j]+t*t*t*q[j]))}}else o.push(q);at=q;
+  }
+  return null;
+}
+const corner=(b,fold,n=10)=>{const o=[[b.a,fold]];for(let i=0;i<=n;i++){const t=i/n*Math.PI/2;o.push([b.a+b.r-b.r*Math.cos(t),b.y-b.r+b.r*Math.sin(t)])}for(let i=0;i<=n;i++){const t=i/n*Math.PI/2;o.push([b.b-b.r+b.r*Math.sin(t),b.y-b.r+b.r*Math.cos(t)])}o.push([b.b,fold]);return o};
+/* "은박", "금박" 글자 옆의 색 견본을 찾아, 그 색으로 칠한 자리를 박으로 본다 */
+async function foil(page,vp,fills){
+  const K=25.4/72,tc=await page.getTextContent(),hot=fills.filter(f=>{const c=[1,3,5].map(i=>parseInt(f.c.slice(i,i+2),16));return Math.max(...c)-Math.min(...c)>110&&f.x1-f.x0>4&&f.y1-f.y0>1.5});let best=null;
+  for(const t of tc.items){const m=/([은금])\s*박/.exec(t.str);if(!m)continue;const[x,y]=vp.convertToViewportPoint(t.transform[4],t.transform[5]).map(v=>v*K);for(const f of hot){const d=Math.max(0,x-f.x1,f.x0-x)+3*Math.max(0,f.y0-y,y-3-f.y1);if(d<30&&(!best||d<best.d))best={d,c:f.c,k:m[1]}}}
+  return best&&{c:best.c,to:best.k==='은'?'#c3c6c9':'#d3b16a',name:best.k+'박'};
+}
 function detect(r){
     const{levels}=boxKit,by=new Map();for(const s of r.segs){if(!by.has(s.s))by.set(s.s,[]);by.get(s.s).push(s)}
     let best=null;
     for(const[st,S]of by){
-      const V=S.filter(s=>Math.abs(s.a[0]-s.b[0])<.35&&Math.abs(s.a[1]-s.b[1])>25).map(s=>({x:(s.a[0]+s.b[0])/2,a:Math.min(s.a[1],s.b[1]),b:Math.max(s.a[1],s.b[1])})).sort((a,b)=>a.x-b.x);
-      for(const v of V){const H=v.b-v.a,G=V.filter(o=>Math.abs(o.a-v.a)<1.6&&Math.abs(o.b-v.b)<1.6),xs=[];for(const g of G)if(!xs.length||g.x-xs.at(-1)>3)xs.push(g.x);
-        for(let i=0;i+4<xs.length;i++){const w=[0,1,2,3].map(k=>xs[i+k+1]-xs[i+k]);if(Math.abs(w[0]-w[2])<2&&Math.abs(w[1]-w[3])<2&&(!best||H*(w[0]+w[1])>best.sc))best={sc:H*(w[0]+w[1]),st,S,x:xs.slice(i,i+5),t:v.a,b:v.b,C:r.curves.filter(c=>c.s===st)}}}
+      /* 세로선: 여러 토막으로 나뉜 것은 이어서 하나로 본다 */
+      const col=[];for(const s of S.filter(s=>Math.abs(s.a[0]-s.b[0])<.35&&Math.abs(s.a[1]-s.b[1])>4).map(s=>({x:(s.a[0]+s.b[0])/2,r:[Math.min(s.a[1],s.b[1]),Math.max(s.a[1],s.b[1])]})).sort((a,b)=>a.x-b.x)){const l=col.at(-1);if(l&&s.x-l.x<.9){l.rs.push(s.r);l.xs.push(s.x)}else col.push({x:s.x,rs:[s.r],xs:[s.x]})}
+      /* 뚜껑이나 날개 옆선까지 한 줄로 이어지기도 하므로, 토막의 시작과 끝을 잇는 구간을 모두 후보로 둔다 */
+      const V=col.flatMap(c=>{const u=[],n=c.rs.map(r=>r[1]-r[0]),x=c.xs.reduce((s,v,k)=>s+v*n[k],0)/n.reduce((a,b)=>a+b);for(const[a,b]of c.rs.map(r=>[...r]).sort((a,b)=>a[0]-b[0])){const l=u.at(-1);if(l&&a<=l[1]+1.2)l[1]=Math.max(l[1],b);else u.push([a,b])}
+        const o=new Map();for(const[a]of c.rs)for(const[,b]of c.rs)if(b-a>25&&u.some(r=>a>=r[0]-.1&&b<=r[1]+.1))o.set(a.toFixed(1)+'/'+b.toFixed(1),{x,a,b});return[...o.values()]});
+      const near=2.6;for(const v of V){const H=v.b-v.a,G=V.filter(o=>Math.abs(o.a-v.a)<near&&Math.abs(o.b-v.b)<near).sort((a,b)=>a.x-b.x),xs=[],gs=[];for(const g of G)if(!xs.length||g.x-xs.at(-1)>3){xs.push(g.x);gs.push(g)}
+        for(let i=0;i+4<xs.length;i++){const w=[0,1,2,3].map(k=>xs[i+k+1]-xs[i+k]);if(Math.abs(w[0]-w[2])<3&&Math.abs(w[1]-w[3])<3&&(!best||H*(w[0]+w[1])>best.sc)){const md=k=>gs.slice(i,i+5).map(g=>g[k]).sort((a,b)=>a-b)[2];best={sc:H*(w[0]+w[1]),st,S,x:xs.slice(i,i+5),t:md('a'),b:md('b'),C:r.curves.filter(c=>c.s===st)}}}}
     }
     if(!best)return null;const{S,x,C}=best,W=i=>x[i+1]-x[i],T=best.t,B=best.b;
     /* 뚜껑: 양 끝 세로선이 면 위로 이어지는 면 */
-    let lid=-1,lt=0;for(let i=0;i<4;i++){const up=e=>S.filter(s=>Math.abs(s.a[0]-x[e])<.8&&Math.abs(s.b[0]-x[e])<.8&&Math.min(s.a[1],s.b[1])<T-20&&Math.max(s.a[1],s.b[1])>T-4).map(s=>Math.min(s.a[1],s.b[1])),l=up(i),r2=up(i+1);if(l.length&&r2.length)lid=i,lt=Math.max(Math.min(...l),Math.min(...r2))}
+    let lid=-1,lt=0;for(let i=0;i<4;i++){const up=e=>S.filter(s=>Math.abs(s.a[0]-x[e])<1.4&&Math.abs(s.b[0]-x[e])<1.4&&Math.min(s.a[1],s.b[1])<T-20&&Math.max(s.a[1],s.b[1])>T-4).map(s=>Math.min(s.a[1],s.b[1])),l=up(i),r2=up(i+1);if(l.length&&r2.length)lid=i,lt=Math.max(Math.min(...l),Math.min(...r2))}
     if(lid<0)return null;const front=(lid+2)%4;
     const flat=S.filter(s=>Math.abs(s.a[1]-s.b[1])<.35),tuck=levels(S).filter(l=>Math.abs(l.y-lt)<3&&l.len>W(lid)*.6).at(-1)?.y??lt;
     /* 점선: 앞면을 가로지르는 짧은 조각들 */
-    const sh=flat.filter(s=>{const n=Math.abs(s.a[0]-s.b[0]);return n>.8&&n<9&&s.a[1]>T+10&&s.a[1]<B-10&&Math.min(s.a[0],s.b[0])>x[front]-1&&Math.max(s.a[0],s.b[0])<x[front+1]+1}),rows=new Map();for(const s of sh){const k=Math.round(s.a[1]);rows.set(k,(rows.get(k)??[]).concat(s))}
-    const tr=[...rows.values()].sort((a,b)=>b.length-a.length)[0];if(!tr)return null;const tear=tr.reduce((s,o)=>s+o.a[1],0)/tr.length;
+    const sh=flat.filter(s=>{const n=Math.abs(s.a[0]-s.b[0]);return n>.8&&n<16&&s.a[1]>T+10&&s.a[1]<B-10&&Math.min(s.a[0],s.b[0])>x[front]-1&&Math.max(s.a[0],s.b[0])<x[front+1]+1}),rows=new Map();for(const s of sh){const k=Math.round(s.a[1]);rows.set(k,(rows.get(k)??[]).concat(s))}
+    const reach=v=>v.reduce((s,o)=>s+Math.abs(o.a[0]-o.b[0]),0),tr=[...rows.values()].filter(v=>v.length>2).sort((a,b)=>reach(b)-reach(a))[0];if(!tr||reach(tr)<(x[front+1]-x[front])*.3)return null;const tear=tr.reduce((s,o)=>s+o.a[1],0)/tr.length;
     /* 옆면 점선이 뒤쪽 모서리에 닿는 높이 */
-    const side=i=>{const back=i===(front+1)%4?x[i+1]:x[i],d=S.filter(s=>{const n=Math.hypot(s.a[0]-s.b[0],s.a[1]-s.b[1]),m=Math.abs((s.a[1]-s.b[1])/(s.a[0]-s.b[0]||1e-9));return n>.8&&n<9&&m>.1&&m<3&&Math.min(s.a[0],s.b[0])>x[i]-1&&Math.max(s.a[0],s.b[0])<x[i+1]+1&&s.a[1]>T-1&&s.a[1]<tear+1}).flatMap(s=>[s.a,s.b]).sort((a,b)=>Math.abs(a[0]-back)-Math.abs(b[0]-back));return d.length?Math.max(0,d[0][1]-T):0};
+    const side=i=>{const back=i===(front+1)%4?x[i+1]:x[i],d=S.filter(s=>{const n=Math.hypot(s.a[0]-s.b[0],s.a[1]-s.b[1]),m=Math.abs((s.a[1]-s.b[1])/(s.a[0]-s.b[0]||1e-9));return n>.8&&n<18&&m>.1&&m<3&&Math.min(s.a[0],s.b[0])>x[i]-1&&Math.max(s.a[0],s.b[0])<x[i+1]+1&&s.a[1]>T-1&&s.a[1]<tear+1}).flatMap(s=>[s.a,s.b]).sort((a,b)=>Math.abs(a[0]-back)-Math.abs(b[0]-back));if(d.length<4)return 0;const p=d[0],e=d.at(-1),k=(e[1]-p[1])/(e[0]-p[0]||1);return Math.max(0,p[1]+k*(back-p[0])-T)};
     /* 뚜껑의 접는 선과 세워지는 광고판 */
     const cut=flat.filter(s=>s.a[1]<T-8&&s.a[1]>tuck+8&&Math.min(s.a[0],s.b[0])>x[lid]-1&&Math.max(s.a[0],s.b[0])<x[lid+1]+1&&Math.abs(s.a[0]-s.b[0])>6),L=cut.find(s=>Math.min(s.a[0],s.b[0])<x[lid]+1),R=cut.find(s=>Math.max(s.a[0],s.b[0])>x[lid+1]-1&&L&&Math.abs(s.a[1]-L.a[1])<1);
-    let tab=null,fold=null;if(L&&R){fold=(L.a[1]+R.a[1])/2;const e=cut.filter(s=>s!==L&&s!==R).sort((a,b)=>Math.abs(b.a[1]-fold)-Math.abs(a.a[1]-fold))[0];if(e){const a=Math.max(L.a[0],L.b[0]),b=Math.min(R.a[0],R.b[0]);tab={a,b,y:e.a[1],r:Math.max(.1,Math.min(e.a[0],e.b[0])-a)}}}
+    let tab=null,fold=null;if(L&&R){fold=(L.a[1]+R.a[1])/2;const a0=[L.a,L.b].sort((p,q)=>q[0]-p[0])[0],b0=[R.a,R.b].sort((p,q)=>p[0]-q[0])[0],pts=trail([...S,...C],a0,b0,[L,R]);if(pts){tab={pts,y:Math.max(...pts.map(p=>p[1]))}}
+      const e=tab?null:cut.filter(s=>s!==L&&s!==R).sort((a,b)=>Math.abs(b.a[1]-fold)-Math.abs(a.a[1]-fold))[0];if(e){const a=Math.max(L.a[0],L.b[0]),b=Math.min(R.a[0],R.b[0]);tab={a,b,y:e.a[1],r:Math.max(.1,Math.min(e.a[0],e.b[0])-a)};tab.pts=corner(tab,fold)}}
     const arc=C.filter(c=>c.a[0]>x[front]&&c.a[0]<x[front+1]&&[c.a,c.b].every(p=>p[1]>T+4&&p[1]<tear+1.5)).flatMap(c=>[c.a,c.b]);
-    return{st:best.st,x,t:T,b:B,front,lid,tuck,tear,fold,tab,back:[side((front+1)%4),side((front+3)%4)],arc:arc.length?{a:Math.min(...arc.map(p=>p[0])),b:Math.max(...arc.map(p=>p[0])),y:Math.min(...arc.map(p=>p[1]))}:null,W:W(front),D:W((front+1)%4),H:B-T};
+    return{st:best.st,foil:null,x,t:T,b:B,front,lid,tuck,tear,fold,tab,back:[side((front+1)%4),side((front+3)%4)],arc:arc.length?{a:Math.min(...arc.map(p=>p[0])),b:Math.max(...arc.map(p=>p[0])),y:Math.min(...arc.map(p=>p[1]))}:null,W:W(front),D:W((front+1)%4),H:B-T};
   }
 /* 단상자 화면에서 RRP 전개도를 잘못 넣었는지 알려 줄 때도 쓴다 */
 window.rrpFind=r=>{try{return detect(r)}catch(e){console.warn(e);return null}};
 
 /* 칼선을 뺀 그림을 면별로 선명하게 */
 async function art(t,x0,y0,x1,y1){
-  const k=Math.min(10,Math.min(4096,ren.capabilities.maxTextureSize)/Math.max(x1-x0,y1-y0)),c=mk((x1-x0)*k,(y1-y0)*k),x=c.getContext('2d'),col=t.g.st.split('|')[0],o=CanvasRenderingContext2D.prototype.stroke;x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
-  CanvasRenderingContext2D.prototype.stroke=function(...a){if(String(this.strokeStyle).toLowerCase()===col)return;return o.apply(this,a)};
-  try{await t.page.render({canvasContext:x,viewport:t.page.getViewport({scale:k*25.4/72,rotation:t.rot,offsetX:-x0*k,offsetY:-y0*k})}).promise}finally{CanvasRenderingContext2D.prototype.stroke=o}
+  const k=Math.min(10,Math.min(4096,ren.capabilities.maxTextureSize)/Math.max(x1-x0,y1-y0)),c=mk((x1-x0)*k,(y1-y0)*k),x=c.getContext('2d'),[col,lw]=t.g.st.split('|'),C2=CanvasRenderingContext2D.prototype,o=C2.stroke,of=C2.fill,ff=t.g.foil;x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+  C2.stroke=function(...a){if(String(this.strokeStyle).toLowerCase()===col&&Math.abs(this.lineWidth-lw)<.002)return;return o.apply(this,a)};
+  if(ff)C2.fill=function(...a){if(String(this.fillStyle).toLowerCase()!==ff.c)return of.apply(this,a);const s=this.fillStyle;this.fillStyle=ff.to;of.apply(this,a);this.fillStyle=s};
+  try{await t.page.render({canvasContext:x,viewport:t.page.getViewport({scale:k*25.4/72,rotation:t.rot,offsetX:-x0*k,offsetY:-y0*k})}).promise}finally{C2.stroke=o;C2.fill=of}
   return{c,x0,y0,x1,y1};
 }
 
@@ -77,13 +100,12 @@ function build(){
   const oF=out(aF,[0,0,.08]);
   if(g.arc){line([[g.x[f],g.tear],[g.arc.a,g.tear]],oF,1);line([[g.arc.b,g.tear],[g.x[f+1],g.tear]],oF,1);const cx=(g.arc.a+g.arc.b)/2,rx=(g.arc.b-g.arc.a)/2,ry=g.tear-g.arc.y;line(Array.from({length:25},(_,i)=>[cx-rx*Math.cos(i/24*Math.PI),g.tear-ry*Math.sin(i/24*Math.PI)]),oF)}else line([[g.x[f],g.tear],[g.x[f+1],g.tear]],oF,1);
   line([[g.x[ri],g.tear],[g.x[ri+1],g.t+g.back[0]]],out(aR,[.08,0,0]),1);line([[g.x[le+1],g.tear],[g.x[le],g.t+g.back[1]]],out(aL,[-.08,0,0]),1);
-  const tabLine=(b,n=10)=>{const o=[[b.a,g.fold]];for(let i=0;i<=n;i++){const t=i/n*Math.PI/2;o.push([b.a+b.r-b.r*Math.cos(t),b.y-b.r+b.r*Math.sin(t)])}for(let i=0;i<=n;i++){const t=i/n*Math.PI/2;o.push([b.b-b.r+b.r*Math.sin(t),b.y-b.r+b.r*Math.cos(t)])}o.push([b.b,g.fold]);return o};
-  if(g.tab)line(tabLine(g.tab),out(top,[0,.08,0]));closed.add(marks);
+  if(g.tab)line(g.tab.pts,out(top,[0,.08,0]));closed.add(marks);
   /* 진열 모습 */
   panel(open,'front',rect(f,g.tear,g.b),aF);panel(open,'right',[[g.x[ri],g.tear],[g.x[ri+1],g.t+g.back[0]],[g.x[ri+1],g.b],[g.x[ri],g.b]],aR);panel(open,'back',rect(g.lid,g.t,g.b),aB);panel(open,'left',[[g.x[le],g.t+g.back[1]],[g.x[le+1],g.tear],[g.x[le+1],g.b],[g.x[le],g.b]],aL);
   let rise=0;const zb=-D/2;
   if(g.tab){
-    const r=tabLine(g.tab),up=g.t-g.fold;rise=up+g.tab.y-g.fold;panel(open,'lid',[[xl,g.fold],...r,[xl+W,g.fold],[xl+W,g.t],[xl,g.t]],(x,y)=>[W/2-(x-xl),H+(g.t-y),zb]);
+    const r=g.tab.pts,up=g.t-g.fold;rise=up+g.tab.y-g.fold;panel(open,'lid',[[xl,g.fold],...r,[xl+W,g.fold],[xl+W,g.t],[xl,g.t]],(x,y)=>[W/2-(x-xl),H+(g.t-y),zb]);
     panel(open,'lid',[[xl,g.tuck],[xl+W,g.tuck],[xl+W,g.fold],...r.slice().reverse(),[xl,g.fold]],(x,y)=>[W/2-(x-xl),H+up+(y-g.fold),zb+1.3]);
   }
   for(const G of[closed,open]){const b=add(G,new T.Mesh(new T.PlaneGeometry(W,D),lam({color:0xf4f3f0,side:T.DoubleSide})));b.rotation.x=-Math.PI/2;b.position.y=.5}
@@ -98,8 +120,8 @@ function build(){
     const ao=(y,z,w,h,a)=>{const c=mk(4,64),x=c.getContext('2d'),l=x.createLinearGradient(0,64,0,0);l.addColorStop(0,`rgba(20,22,28,${a})`);l.addColorStop(.35,`rgba(20,22,28,${a*.32})`);l.addColorStop(1,'rgba(20,22,28,0)');x.fillStyle=l;x.fillRect(0,0,4,64);const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false}));m.material.userData.own=1;m.position.set(0,y+h/2,z);open.add(m)};
     if(tall>g.b-g.tear+4)ao(g.b-g.tear-.5,D/2-TH-.25,W-1.4,Math.min(15,tall-(g.b-g.tear)),.42);if(g.tab&&tall>H-(g.t-g.fold))ao(tall-1,zb+1.6,W-1,13,.34);
   }
-  scene.add(closed,open,new T.AmbientLight(0xffffff,.55));const fill=new T.DirectionalLight(0xffffff,.16);scene.add(fill,fill.target);
-  const S=new T.DirectionalLight(0xffffff,.49),s=S.shadow,reach=Math.max(W,D,H+rise)*1.3;S.position.copy(new T.Vector3(-.36,1.25,.74).normalize().multiplyScalar(reach*3));S.position.y+=H/2;S.target.position.set(0,H/2,0);S.castShadow=true;s.mapSize.set(2048,2048);Object.assign(s.camera,{left:-reach,right:reach,top:reach,bottom:-reach,near:reach,far:reach*6});s.bias=-.0006;s.normalBias=.35;s.radius=4;scene.add(S,S.target);
+  scene.add(closed,open,new T.AmbientLight(0xffffff,.55));const fill=new T.DirectionalLight(0xffffff,.26);scene.add(fill,fill.target);
+  const S=new T.DirectionalLight(0xffffff,.39),s=S.shadow,reach=Math.max(W,D,H+rise)*1.3;S.position.copy(new T.Vector3(-.36,1.25,.74).normalize().multiplyScalar(reach*3));S.position.y+=H/2;S.target.position.set(0,H/2,0);S.castShadow=true;s.mapSize.set(2048,2048);Object.assign(s.camera,{left:-reach,right:reach,top:reach,bottom:-reach,near:reach,far:reach*6});s.bias=-.0006;s.normalBias=1.1;s.radius=4;scene.add(S,S.target);
   const pad=Math.max(W,D)*.34,fl=new T.Mesh(new T.PlaneGeometry(W+2*pad,D+2*pad),new T.MeshBasicMaterial({map:shadowOf(W,D,pad,[[pad*.9,.26,8],[pad*.3,.26,2],[5,.34,0]]),transparent:true,depthWrite:false}));fl.material.userData.own=1;fl.rotation.x=-Math.PI/2;fl.position.y=-.1;scene.add(fl);
   M={scene,closed,open,marks,fill,floor:fl,rise};ren.shadowMap.needsUpdate=true;
 }
@@ -109,7 +131,7 @@ const stage=$('stage'),view=$('view'),spin=(a,d)=>new T.Quaternion().setFromAxis
 function draw(w,h,pr,which){
   const g=tray.g,tall=which==='open'?g.H+M.rise:g.H;M.closed.visible=which!=='open';M.open.visible=which==='open';M.marks.visible=$('marks').checked;
   if(M.last!==which){M.last=which;ren.shadowMap.needsUpdate=true}
-  const l=eye3d.lean(T,q,lk),half=Math.tan(cam.fov/2*Math.PI/180),inv=q.clone().invert();cam.aspect=w/h;const z=eye3d.fit(T,[g.W,tall,g.D],q,l,half,cam.aspect,1.17,1.15,0)/zoom,mid=new T.Vector3(0,tall/2,0);
+  const l=eye3d.lean(T,q,lk),half=Math.tan(cam.fov/2*Math.PI/180),inv=q.clone().invert();cam.aspect=w/h;const z=eye3d.fit(T,[g.W,tall,g.D],q,l,half,cam.aspect,1.17,1.2,0)/zoom,mid=new T.Vector3(0,tall/2,0);
   /* 물건과 조명은 두고 카메라를 돌린다. 그래야 그림자를 한 번만 계산하면 된다 */
   cam.quaternion.copy(inv);cam.position.set(0,0,z).applyQuaternion(inv).add(mid);M.fill.position.set(.3,.25,1).applyQuaternion(inv).add(mid);M.fill.target.position.copy(mid);cam.near=z*.05;cam.far=z*4+1000;
   M.floor.visible=$('shadow').checked;M.floor.material.opacity=clamp(cam.position.y/(tall*.25),0,1);ren.setPixelRatio(pr);ren.setSize(w,h,false);ren.setClearColor(0,0);eye3d.apply(cam,l);ren.render(M.scene,cam);
@@ -124,7 +146,7 @@ function sync(){
   for(const b of dlg.querySelectorAll('[data-state]'))b.setAttribute('aria-pressed',b.dataset.state===state);
   const slot=(i,d,t)=>{const s=$(i);s.classList.toggle('need',!d&&!!(tray||unit));s.querySelector('span').textContent=d?d.name:t;s.querySelector('button').textContent=d?'바꾸기':'추가'};
   slot('sBox',tray,'RRP 박스 전개도를 추가해 주세요');slot('sUnit',unit,'진열할 단상자 전개도를 추가해 주세요');
-  $('info').textContent=on?`RRP 박스 ${[tray.g.W,tray.g.D,tray.g.H].map(v=>Math.round(v)).join(' × ')} mm`:'';$('both').textContent=busy?'만드는 중…':'닫힌 모습과 진열 모습 함께 저장 (ZIP)';
+  $('info').textContent=on?`RRP 박스 약 ${[tray.g.W,tray.g.D,tray.g.H].map(v=>Math.round(v)).join(' × ')} mm`:'';$('both').textContent=busy?'만드는 중…':'닫힌 모습과 진열 모습 함께 저장 (ZIP)';
   if(on&&unit&&tray.n){const[a,b,c]=tray.n;$('nx').value=a;$('ny').value=b;$('nz').value=c;$('cnt').textContent=`${a} × ${c} × ${b}층 = ${a*b*c}개`+(unit.mm?`. 단상자 ${unit.model.dim.map(v=>Math.round(v)).join(' × ')} mm`:'. 단상자가 이미지라 크기는 박스에 맞췄습니다.')}else $('cnt').textContent='';
   stage.style.background={none:'',white:'#fff'}[$('bg').value]??$('bg').value;
 }
@@ -141,15 +163,15 @@ const work=async(m,f)=>{if(busy)return;busy=true;say(m);sync();try{await f()}cat
 /* ---------- 열기: 넣은 파일에서 RRP 박스와 단상자를 가려낸다 ---------- */
 async function take(items){ /* {name, page, rot, file} 또는 {name, canvas} */
   let box=null,one=null,odd='';const trays=new Set();
-  for(const it of items)if(it.page&&!box){const vp=it.page.getViewport({scale:1,rotation:it.rot}),g=window.rrpFind(await boxKit.readLines(it.page,vp));if(g){box={name:it.name,page:it.page,rot:it.rot,g};trays.add(it.file)}}
+  for(const it of items)if(it.page&&!box){const vp=it.page.getViewport({scale:1,rotation:it.rot}),L=await boxKit.readLines(it.page,vp),g=window.rrpFind(L);if(g){g.foil=await foil(it.page,vp,L.fills).catch(()=>null);box={name:it.name,page:it.page,rot:it.rot,g};trays.add(it.file)}}
   /* RRP 파일의 다른 쪽(적용 예시 등)은 단상자로 보지 않는다 */
   for(const it of items)if(!one&&!trays.has(it.file)){const d=await boxKit.read(it);if(d&&d.mm&&Math.min(...d.model.dim)<9){boxKit.dispose(d);odd=it.name}else if(d)one=d}
   if(!box&&odd)throw{say:`${odd}: 단상자 전개도로 보이지 않아요. 튜브 시안이라면 위에서 "튜브"를 눌러 주세요.`};
-  if(!box&&!one)throw{say:'RRP 박스나 단상자 전개도를 찾지 못했어요. RRP 박스는 앞면의 뜯는 선이 점선으로 그려진 PDF여야 합니다.'};
+  if(!box&&!one)throw{say:'RRP 박스나 단상자 전개도를 찾지 못했어요. RRP 박스는 앞면의 뜯는 선이 점선으로 그려지고 뚜껑이 뒷면에 달린 PDF여야 합니다.'};
   if(box){await prepare(box);if(tray)for(const k in tray.art)tray.art[k].tex.dispose();tray=box;level=true;high=17;q.copy(eye3d.rot(T,17,-24));goal=null;zoom=1}
   if(one){if(unit)boxKit.dispose(unit);unit=one}
   if(tray)state=unit?'open':'closed';say('');auto();build();
-  const bad=$('msg').classList.contains('bad');if(!tray)say('단상자를 읽었어요. 이제 RRP 박스 전개도를 추가해 주세요.');else if(!unit)say('RRP 박스를 읽었어요. 진열할 단상자 전개도를 추가해 주세요. 닫힌 모습은 지금 볼 수 있습니다.');else if(!bad)say(`단상자 ${tray.n.reduce((a,b)=>a*b)}개를 채웠어요.`+(tray.g.tab?'':' 뚜껑의 광고판 칼선은 찾지 못해 뚜껑 없이 보여 줍니다.'));
+  const bad=$('msg').classList.contains('bad');if(!tray)say('단상자를 읽었어요. 이제 RRP 박스 전개도를 추가해 주세요.');else if(!unit)say('RRP 박스를 읽었어요. 진열할 단상자 전개도를 추가해 주세요. 닫힌 모습은 지금 볼 수 있습니다.');else if(!bad)say(`단상자 ${tray.n.reduce((a,b)=>a*b)}개를 채웠어요.`+(tray.g.foil?` ${tray.g.foil.name} 표시는 ${tray.g.foil.name==='은박'?'은색':'금색'}으로 바꿨어요.`:'')+(tray.g.tab?'':' 뚜껑의 광고판 칼선은 찾지 못해 뚜껑 없이 보여 줍니다.'));
 }
 const files=fs=>{fs=[...fs];if(fs.length)work('전개도를 읽는 중…',async()=>{
   const items=[];for(const f of fs){const name=f.name.replace(/\.[^.]+$/,'');try{

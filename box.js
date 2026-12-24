@@ -24,10 +24,11 @@ const say=(t,bad)=>{$('bxMsg').textContent=t;$('bxMsg').classList.toggle('bad',!
 /* PDF의 그리기 명령을 따라가며 그어진 직선을 mm 좌표로 모은다. 색이 진한 큰 테두리(무코팅 표시 등)는 안내선으로 따로 적는다 */
 async function readLines(pg,vp){
   const O=pdfjsLib.OPS,{fnArray:F,argsArray:R}=await pg.getOperatorList(),mul=pdfjsLib.Util.transform,K=25.4/72;
-  let m=vp.transform.map(v=>v*K),st={m,lw:1,sc:'#000000',fc:'#000000'},path=[];const stack=[],segs=[],curves=[],guides=new Set();
+  let m=vp.transform.map(v=>v*K),st={m,lw:1,sc:'#000000',fc:'#000000'},path=[];const stack=[],segs=[],curves=[],fills=[],guides=new Set();
   const hex=a=>'#'+[0,1,2].map(i=>Math.round(a[i]).toString(16).padStart(2,'0')).join(''),pt=(x,y)=>[st.m[0]*x+st.m[2]*y+st.m[4],st.m[1]*x+st.m[3]*y+st.m[5]];
-  const stroke=()=>{const s=st.sc+'|'+st.lw.toFixed(3);if(st.sc!=='#ffffff')for(const sp of path)for(let i=1;i<sp.length;i++)(sp[i].c?curves:segs).push({a:sp[i-1].p,b:sp[i].p,s})};
+  const stroke=()=>{const s=st.sc+'|'+st.lw.toFixed(3);if(st.sc!=='#ffffff')for(const sp of path)for(let i=1;i<sp.length;i++)(sp[i].c?curves:segs).push({a:sp[i-1].p,b:sp[i].p,s,c:sp[i].c})};
   const fill=()=>{
+    const at=path.flat().map(v=>v.p);if(at.length>2){const X=at.map(v=>v[0]),Y=at.map(v=>v[1]);fills.push({c:st.fc,x0:Math.min(...X),x1:Math.max(...X),y0:Math.min(...Y),y1:Math.max(...Y)})}
     const c=[1,3,5].map(i=>parseInt(st.fc.slice(i,i+2),16));if(Math.max(...c)-Math.min(...c)<110||path.some(s=>s.some(v=>v.c)))return;
     let area=0,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const s of path){let a=0;s.forEach((v,i)=>{const n=s[(i+1)%s.length].p;a+=v.p[0]*n[1]-n[0]*v.p[1];x0=Math.min(x0,v.p[0]);x1=Math.max(x1,v.p[0]);y0=Math.min(y0,v.p[1]);y1=Math.max(y1,v.p[1])});area+=a/2}
     if(x1-x0>9&&y1-y0>9&&Math.abs(area)<(x1-x0)*(y1-y0)*.2)guides.add(st.fc);
@@ -44,7 +45,7 @@ async function readLines(pg,vp){
       for(const o of a[0]){
         if(o===O.moveTo){path.push(sp=[{p:pt(c[n],c[n+1])}]);n+=2}
         else if(o===O.lineTo){go(c[n],c[n+1]);n+=2}
-        else if(o===O.curveTo){go(c[n+4],c[n+5],true);n+=6}else if(o===O.curveTo2||o===O.curveTo3){go(c[n+2],c[n+3],true);n+=4}
+        else if(o===O.curveTo){go(c[n+4],c[n+5],[pt(c[n],c[n+1]),pt(c[n+2],c[n+3])]);n+=6}else if(o===O.curveTo2||o===O.curveTo3){const m=pt(c[n],c[n+1]);go(c[n+2],c[n+3],o===O.curveTo2?[sp?.at(-1)?.p??m,m]:[m,pt(c[n+2],c[n+3])]);n+=4}
         else if(o===O.closePath){if(sp)sp.push({p:sp[0].p})}
         else if(o===O.rectangle){const[x,y,w,h]=c.slice(n,n+4);n+=4;path.push([[x,y],[x+w,y],[x+w,y+h],[x,y+h],[x,y]].map(v=>({p:pt(...v)})));sp=null}
       }
@@ -53,7 +54,7 @@ async function readLines(pg,vp){
     else if(f===O.fill||f===O.eoFill)fill();
     else if(f===O.fillStroke||f===O.eoFillStroke||f===O.closeFillStroke||f===O.closeEOFillStroke){fill();stroke()}
   }
-  return{segs,guides,curves};
+  return{segs,guides,curves,fills};
 }
 /* 선 정보가 없는 이미지: 양옆이 밝은 가느다란 어두운 줄을 찾는다 */
 function rasterLines(art,w,h){
