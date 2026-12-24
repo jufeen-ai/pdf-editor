@@ -121,6 +121,33 @@ function guess(d){
   return{turn:false,auto:false,y,panels:[0,1,2,3].map(p),glue:null,front:1,lid:{L:1,R:1},styles:new Set()};
 }
 
+/* ---------- 은박, 금박 ---------- */
+/* "은박", "금박" 글자 옆의 색 견본을 찾아, 그 색으로 칠한 자리를 박으로 본다. hot은 직접 고를 수 있는 진한 색들 */
+async function foilOf(page,rot,fills){
+  const vp=page.getViewport({scale:1,rotation:rot}),K=25.4/72,on=new Map(),area=new Map();fills??=(await readLines(page,vp)).fills;
+  const hot=fills.filter(f=>{const c=[1,3,5].map(i=>parseInt(f.c.slice(i,i+2),16));return Math.max(...c)-Math.min(...c)>110&&f.x1-f.x0>4&&f.y1-f.y0>1.5});for(const f of hot)area.set(f.c,(area.get(f.c)??0)+(f.x1-f.x0)*(f.y1-f.y0));
+  try{
+    const near=new Map();for(const t of(await page.getTextContent()).items){const m=/([은금])\s*박/.exec(t.str);if(!m)continue;const[x,y]=vp.convertToViewportPoint(t.transform[4],t.transform[5]).map(v=>v*K);for(const f of hot){const d=Math.max(0,x-f.x1,f.x0-x)+3*Math.max(0,f.y0-y,y-3-f.y1);if(d<30&&d<(near.get(m[1])?.d??1e9))near.set(m[1],{d,c:f.c})}}
+    for(const[k,v]of near)on.set(v.c,k)
+  }catch(e){console.warn(e)}
+  return{on,hot:[...area].filter(([c,a])=>a>40||on.has(c)).sort((a,b)=>on.has(b[0])-on.has(a[0])||b[1]-a[1]).slice(0,6).map(v=>v[0])};
+}
+const METAL={은:['#959ba2','#c2c7cc','#f4f5f6','#b8bdc3','#80878f','#a9afb6','#dadde1','#959ba2','#a3a9b0'],금:['#b98f3c','#e6c983','#fff3d0','#dab663','#a87d2f','#d0a752','#f3dda4','#b98f3c','#cfa755']};
+/* 그림을 그리는 동안만, 박 색으로 칠하는 자리에 빛이 흐르는 금속 색을 칠한다. mm는 1mm의 픽셀 수 */
+async function foilPaint(on,mm,run){
+  if(!on?.size)return run();const P=CanvasRenderingContext2D.prototype,F=P.fill,X=P.fillText,S=P.stroke,kind=v=>typeof v==='string'?on.get(v.toLowerCase()):0;
+  const metal=(x,k)=>{const m=METAL[k],L=62*mm,g=x.createLinearGradient(0,0,L*12,L*3.2),at=[0,.17,.3,.42,.6,.76,.89,1];for(let i=0;i<12;i++)at.forEach((a,j)=>g.addColorStop(Math.min(1,(i+a)/12),m[j]));return g};
+  P.fill=function(...a){const k=kind(this.fillStyle);if(!k)return F.apply(this,a);const old=this.fillStyle,T0=this.getTransform();if(a[0]instanceof Path2D)this.fillStyle=METAL[k][8];else{this.setTransform(1,0,0,1,0,0);this.fillStyle=metal(this,k)}F.apply(this,a);this.setTransform(T0);this.fillStyle=old};
+  P.fillText=function(...a){const k=kind(this.fillStyle);if(!k)return X.apply(this,a);const o=this.fillStyle;this.fillStyle=METAL[k][8];X.apply(this,a);this.fillStyle=o};
+  P.stroke=function(...a){const k=kind(this.strokeStyle);if(!k)return S.apply(this,a);const o=this.strokeStyle;this.strokeStyle=METAL[k][8];S.apply(this,a);this.strokeStyle=o};
+  try{return await run()}finally{P.fill=F;P.fillText=X;P.stroke=S}
+}
+/* 박으로 볼 색을 켜고 끄는 단추들 */
+function foilChips(box,list,change){
+  const hot=[...new Set(list.flatMap(f=>f?.hot??[]))];box.hidden=!hot.length;
+  box.querySelector('div').replaceChildren(...hot.map(c=>{const own=list.filter(f=>f?.hot.includes(c)),k=own.map(f=>f.on.get(c)).find(Boolean),b=document.createElement('button'),i=document.createElement('i'),s=document.createElement('span');i.style.background=c;s.textContent=k?k+'색':'그대로';b.setAttribute('aria-pressed',!!k);b.setAttribute('aria-label',`이 색을 ${k?'원래대로':'은박으로'}`);b.append(i,'→ ',s);b.addEventListener('click',()=>{for(const f of own)k?f.on.delete(c):f.on.set(c,'은');change()});return b}));
+}
+
 /* ---------- 그림 준비 ---------- */
 /* 칼선과 안내선을 뺀 그림은, 그 굵기와 색으로 긋는 순간만 건너뛰게 해서 만든다. 배경 무늬 위의 칼선도 흔적 없이 빠진다 */
 async function render(d,clean){
@@ -132,7 +159,7 @@ async function render(d,clean){
     P.stroke=function(...a){if(st?.size&&typeof this.strokeStyle==='string'&&st.has(this.strokeStyle+'|'+this.lineWidth.toFixed(3)))return;return S.apply(this,a)};
     P.fill=function(...a){if(gd.has(this.fillStyle))return;return F.apply(this,a)};
   }
-  try{await pg.render({canvasContext:x,viewport:vp}).promise}finally{P.stroke=S;P.fill=F}
+  try{await foilPaint(d.foil?.on,px,()=>pg.render({canvasContext:x,viewport:vp}).promise)}finally{P.stroke=S;P.fill=F}
   return c;
 }
 /* 모형에 쓸 그림. turn이면 90도 돌린다 */
@@ -319,6 +346,7 @@ function sync(){
   $('bxT3').setAttribute('aria-pressed',mode==='3d');$('bxT2').setAttribute('aria-pressed',mode!=='3d');$('bx3').hidden=mode!=='3d';$('bx2').hidden=mode==='3d';
   $('bxName').textContent=on?(ds.length>1?`시안 ${ds.length}개`:d.name):'';
   const s=$('bxList');s.hidden=ds.length<2;if(ds.length>1){const w=$('bxPages');w.replaceChildren(...ds.map((x,i)=>{const l=document.createElement('label'),c=document.createElement('input'),t=document.createElement('span');l.className='opt';c.type='checkbox';c.checked=x.on;c.id='bxp'+i;c.addEventListener('change',()=>{x.on=c.checked;if(!ds.some(o=>o.on)){x.on=c.checked=true;return say('적어도 하나는 켜 두세요.')}redraw()});t.textContent=x.name;l.append(c,t);return l}))}
+  foilChips($('bxFoil'),ds.map(x=>x.foil),()=>work('은박을 다시 칠하는 중…',async()=>{await all(d=>rebuild(d,false));say('은박 표시를 바꿨어요.')}));if(busy)for(const b of $('bxFoil').querySelectorAll('button'))b.disabled=true;
   const o=$('bxCur');o.hidden=ds.length<2;o.replaceChildren(...ds.map((x,i)=>new Option(x.name,i,false,i===cur)));
   if(d){for(const k of['L','R']){const b=$('bxLid'+k),L=d.L,a=L.panels[L.front][k],c=L.panels[L.front+2][k];b.disabled=busy||!a||!c;b.textContent=`${k==='L'?'왼쪽':'오른쪽'}: ${L.lid[k]===L.front?'앞면':'뒷면'} 쪽`}dims()}
   $('bxColor').hidden=$('bxBg').value!=='color';stage.style.background={none:'',white:'#fff',gray:'#ececec',color:$('bxColor').value}[$('bxBg').value];view.style.filter=$('bxShadow').checked&&!bird?'drop-shadow(0 16px 16px #0004)':'none';
@@ -337,7 +365,7 @@ async function readOne(it){
       const c=it.canvas,k=Math.min(1,maxTex/Math.max(c.width,c.height));d.src=c;if(k<1){d.src=mk(Math.round(c.width*k),Math.round(c.height*k));const x=d.src.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,d.src.width,d.src.height)}
       d.w=200;d.h=200*c.height/c.width;d.mm=false;Object.assign(d,rasterLines(d.src,d.w,d.h));
     }
-    d.L=detect(d);return d;
+    d.L=detect(d);if(d.page)d.foil=await foilOf(d.page,d.rot,d.fills.filter(f=>!d.guides.has(f.c)));return d;
 }
 async function add(items){ /* items: {name, page, rot} 또는 {name, canvas} */
   const me=++token,list=[];let miss=0;
@@ -348,7 +376,7 @@ async function add(items){ /* items: {name, page, rot} 또는 {name, canvas} */
   for(const d of ds){await rebuild(d,d.L.auto)}
   if(me!==token)return;
   setBird(false);q.copy(angle('iso'));goal=null;zoom=1;$('bxFold').value=100;$('bxNames').checked=true;mode=miss?'2d':'3d';
-  say(miss?`${miss===ds.length?'':'일부 시안에서 '}접는 선을 자동으로 찾지 못했어요. 빨간 선을 끌어 접는 자리에 맞춘 뒤 "3D 보기"를 누르세요.`:'접는 선을 찾아 상자로 접었어요. 마우스로 돌려 보세요. 어긋났으면 "면 맞추기"에서 고칠 수 있습니다.'+(tray?' RRP 박스 전개도로 보이는 파일이 있어요. 위에서 "RRP 박스"를 눌러 넣어 주세요.':'')+(items.length>MAXD?` (${MAXD}개까지만 열었어요.)`:''),!!miss);
+  say(miss?`${miss===ds.length?'':'일부 시안에서 '}접는 선을 자동으로 찾지 못했어요. 빨간 선을 끌어 접는 자리에 맞춘 뒤 "3D 보기"를 누르세요.`:'접는 선을 찾아 상자로 접었어요. 마우스로 돌려 보세요. 어긋났으면 "면 맞추기"에서 고칠 수 있습니다.'+(ds.some(d=>d.foil?.on.size)?' 박 표시색은 은색이나 금색으로 바꿨어요.':'')+(tray?' RRP 박스 전개도로 보이는 파일이 있어요. 위에서 "RRP 박스"를 눌러 넣어 주세요.':'')+(items.length>MAXD?` (${MAXD}개까지만 열었어요.)`:''),!!miss);
 }
 async function files(fs){
   fs=[...fs];if(!fs.length)return;
@@ -460,7 +488,7 @@ const enter=async()=>{
   });
 };
 /* RRP 박스가 단상자를 읽을 때 쓰는 도구. 모형은 이 화면의 것과 따로 만든다 */
-window.boxKit={levels,readLines,
+window.boxKit={levels,readLines,foilOf,foilPaint,foilChips,redo:d=>rebuild(d,false).then(()=>{for(const j of d.model.joints)j(1)}),
   async ready(){await app.script('three.min.js');return start3d()},
   async read(it){const d=await readOne(it);if(!d.L)return null;await rebuild(d,d.L.auto);for(const j of d.model.joints)j(1);return d},dispose};
 (window.view3d??={}).box={enter,leave:()=>{play++;dlg.close()},busy:()=>busy,clear:()=>{play++;for(const d of ds)dispose(d);ds=[];mode='3d';say('')}};

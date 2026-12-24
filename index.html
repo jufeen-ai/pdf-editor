@@ -40,7 +40,7 @@ h1{margin:0;font:800 25px/1.1 Archivo,"Noto Sans KR",sans-serif;font-stretch:112
   <input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple hidden aria-label="PDF 또는 이미지 파일 선택">
   <p id="notice" role="alert" hidden></p>
 </header>
-<small id="ver">버전 2026-12-24.11</small>
+<small id="ver">버전 2026-12-24.12</small>
 
 <style>
 .bar{grid-area:bar;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line)}
@@ -257,6 +257,7 @@ dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
       <div><label class="lab" for="bxStep">화살표로 움직이는 간격</label><select id="bxStep"><option value="1">1도, 아주 조금</option><option value="5" selected>5도</option><option value="15">15도, 크게</option></select><p class="note">화면 가장자리의 화살표나 방향키로 돌립니다. 누르고 있으면 계속 돌고, Shift와 방향키는 1도씩입니다.</p></div>
       <div id="bxList" hidden><span class="lab">비교할 시안</span><div id="bxPages"></div><label class="opt"><input type="checkbox" id="bxNames" checked><span>이름 표시</span></label></div>
       <div><label class="lab" for="bxBg">배경</label><select id="bxBg"><option value="none">투명</option><option value="white">흰색</option><option value="gray">회색</option><option value="color">색 고르기</option></select><input type="color" id="bxColor" value="#dfe9ea" aria-label="배경색" hidden></div>
+      <div id="bxFoil" hidden><span class="lab">은박으로 표시할 색 (누르면 은색)</span><div class="foils"></div></div>
       <div><label class="opt"><input type="checkbox" id="bxHide" checked><span>칼선, 안내선 숨기기</span></label><label class="opt"><input type="checkbox" id="bxShadow" checked><span>그림자</span></label></div>
     </div>
     <div id="bx2">
@@ -281,6 +282,7 @@ dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
 #tu-p3,#tu-p2{gap:14px}#tu-sidebar button{padding:0 8px}#tu-sidebar button[aria-pressed=true]{border-color:var(--red);box-shadow:inset 0 0 0 2px var(--red);font-weight:700}#tu-sidebar .go{min-height:50px}#tu-sidebar input[type=range]{width:100%;height:32px}#tu-sidebar input[type=color]{width:100%;height:42px;padding:2px;border:1px solid var(--line);background:var(--bg)}
 #tu-caps,#tu-fins{display:grid;grid-template-columns:1fr 1fr;gap:8px}#tu-caps button{padding:4px 4px 7px;display:grid;justify-items:center;font-size:14px;white-space:normal}#tu-caps canvas{width:120px;height:84px}#tu-fins button{display:flex;align-items:center;gap:8px;font-size:15px}#tu-fins i{width:24px;height:24px;border-radius:50%;border:1px solid var(--line);flex:none}
 .eye{position:absolute;right:10px;bottom:10px;width:112px;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;background:var(--bg);border:1px solid var(--line);text-align:center;font-size:14px}.eye[hidden]{display:none}.eye b,.eye output{grid-column:1/-1;line-height:1.2}.eye output{font-size:13px;color:var(--soft)}.eye button{height:44px;min-height:0;padding:0;touch-action:none;user-select:none}.eye button:active{background:var(--red);color:#fff}
+.foils{display:flex;flex-wrap:wrap;gap:6px}.foils button{display:flex;align-items:center;gap:6px;min-height:38px;font-size:14px}.foils i{width:20px;height:20px;flex:none;border:1px solid var(--line)}
 .seg{display:flex}.seg button{min-width:76px;padding:0 12px;border-radius:0}.seg button+button{margin-left:-1px}.seg button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:700}
 #tu-chips i{width:26px;height:6px;flex:none}
 #tu-msg{margin:0;font-size:14px}#tu-msg.bad{color:var(--redtext);font-weight:500}
@@ -298,6 +300,7 @@ dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
   <select id="tu-page" aria-label="시안 고르기" hidden></select>
   <div class="pane" id="tu-p3">
     <label class="opt"><input type="checkbox" id="tu-guide" checked data-need><span>안내선 숨기기 (재단선, 융착선 등)</span></label>
+    <div id="tu-foil" hidden><span class="lab">은박으로 표시할 색 (누르면 은색)</span><div class="foils"></div></div>
     <div><span class="lab">팁 모양</span><div id="tu-caps"></div></div>
     <div><span class="lab">팁 색상</span><div id="tu-fins"></div><div id="tu-customBox" hidden style="margin-top:8px"><input type="color" id="tu-capColor" value="#1a335c" aria-label="팁 색"><label class="opt"><input type="checkbox" id="tu-capMetal"><span>금속처럼 반짝이게</span></label></div></div>
     <div><span class="lab">보는 각도</span><div class="two"><button data-need data-ang="photo">제품컷</button><button data-need data-ang="front">앞면</button><button data-need data-ang="back">뒷면</button><button data-need data-ang="side">옆면</button><button data-need data-ang="tip">팁 쪽</button><button data-need data-ang="stand">세워 보기</button></div></div>
@@ -344,22 +347,23 @@ dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
       <div class="three" style="margin-top:10px"><label>가로<input id="rrp-nx" type="number" min="1" data-unit></label><label>앞뒤<input id="rrp-nz" type="number" min="1" data-unit></label><label>층<input id="rrp-ny" type="number" min="1" data-unit></label></div><p class="note" id="rrp-cnt"></p></div>
     <div><span class="lab">보는 각도</span><div class="two"><button data-ang="right" data-need>오른쪽 비스듬히</button><button data-ang="left" data-need>왼쪽 비스듬히</button><button data-ang="front" data-need>앞면</button><button data-ang="back" data-need>뒷면</button></div></div>
     <div><label class="lab" for="rrp-step">화살표로 움직이는 간격</label><select id="rrp-step"><option value="1">1도</option><option value="5" selected>5도</option><option value="15">15도</option></select></div>
+    <div id="rrp-foil" hidden><span class="lab">은박으로 표시할 색 (누르면 은색)</span><div class="foils"></div></div>
     <div><label class="lab" for="rrp-bg">배경</label><select id="rrp-bg"><option value="none">투명</option><option value="white">흰색</option><option value="#d9dde1">회색</option></select><label class="opt"><input type="checkbox" id="rrp-shadow" checked><span>그림자</span></label><label class="opt"><input type="checkbox" id="rrp-marks" checked><span>닫힌 모습에 뜯는 선 표시</span></label></div>
   </div><div class="foot"><p id="rrp-msg" role="status" aria-live="polite"></p><button class="go" id="rrp-png" data-need>PNG로 저장</button><button id="rrp-both" data-need>닫힌 모습과 진열 모습 함께 저장 (ZIP)</button><button id="rrp-pdf" data-need>PDF에 두 장 추가</button></div></div>
   <input id="rrp-file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple hidden aria-label="RRP 박스와 단상자 전개도 선택">
 </dialog>
 
-<script src="pdf.min.js?v=20261224.11"></script>
-<script src="pdf-lib.min.js?v=20261224.11"></script>
-<script src="jszip.min.js?v=20261224.11"></script>
+<script src="pdf.min.js?v=20261224.12"></script>
+<script src="pdf-lib.min.js?v=20261224.12"></script>
+<script src="jszip.min.js?v=20261224.12"></script>
 <script>
 {
 const $=i=>document.getElementById(i),J=window.pdfjsLib,L=window.PDFLib;
-J.GlobalWorkerOptions.workerSrc='pdf.worker.min.js?v=20261224.11';
+J.GlobalWorkerOptions.workerSrc='pdf.worker.min.js?v=20261224.12';
 
 /* 한글 글꼴 표와 기본 글꼴은 필요한 문서를 열 때만 불러온다 */
 const loaded={};
-const script=src=>loaded[src]??=new Promise((ok,no)=>{const s=document.createElement('script');s.src=src+'?v=20261224.11';s.onload=ok;s.onerror=no;document.head.append(s)});
+const script=src=>loaded[src]??=new Promise((ok,no)=>{const s=document.createElement('script');s.src=src+'?v=20261224.12';s.onload=ok;s.onerror=no;document.head.append(s)});
 const bytes=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
 class CMaps{async fetch({name}){await script('cmaps.js');return{cMapData:bytes(self.PDF_CMAPS[name+'.bcmap']),compressionType:J.CMapCompressionType.BINARY}}}
 class Fonts{async fetch({filename}){await script('stdfonts.js');return bytes(self.PDF_FONTS[filename])}}
@@ -822,10 +826,10 @@ window.pdfApp={deliver,why,open,picked,pageCanvas,load,script};
 sync();
 }
 </script>
-<script src="nukki.js?v=20261224.11"></script>
-<script src="box.js?v=20261224.11"></script>
-<script src="tube.js?v=20261224.11"></script>
-<script src="rrp.js?v=20261224.11"></script>
+<script src="nukki.js?v=20261224.12"></script>
+<script src="box.js?v=20261224.12"></script>
+<script src="tube.js?v=20261224.12"></script>
+<script src="rrp.js?v=20261224.12"></script>
 <script>
 {
 /* 3D 이미지 앱: 단상자, 튜브, RRP 박스 화면을 오간다. 오가는 동안 각자 하던 작업은 남고, 닫으면 모두 비운다 */

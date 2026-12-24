@@ -17,12 +17,6 @@ function trail(all,from,to,skip){
   return null;
 }
 const corner=(b,fold,n=10)=>{const o=[[b.a,fold]];for(let i=0;i<=n;i++){const t=i/n*Math.PI/2;o.push([b.a+b.r-b.r*Math.cos(t),b.y-b.r+b.r*Math.sin(t)])}for(let i=0;i<=n;i++){const t=i/n*Math.PI/2;o.push([b.b-b.r+b.r*Math.sin(t),b.y-b.r+b.r*Math.cos(t)])}o.push([b.b,fold]);return o};
-/* "은박", "금박" 글자 옆의 색 견본을 찾아, 그 색으로 칠한 자리를 박으로 본다 */
-async function foil(page,vp,fills){
-  const K=25.4/72,tc=await page.getTextContent(),hot=fills.filter(f=>{const c=[1,3,5].map(i=>parseInt(f.c.slice(i,i+2),16));return Math.max(...c)-Math.min(...c)>110&&f.x1-f.x0>4&&f.y1-f.y0>1.5});let best=null;
-  for(const t of tc.items){const m=/([은금])\s*박/.exec(t.str);if(!m)continue;const[x,y]=vp.convertToViewportPoint(t.transform[4],t.transform[5]).map(v=>v*K);for(const f of hot){const d=Math.max(0,x-f.x1,f.x0-x)+3*Math.max(0,f.y0-y,y-3-f.y1);if(d<30&&(!best||d<best.d))best={d,c:f.c,k:m[1]}}}
-  return best&&{c:best.c,to:best.k==='은'?'#c3c6c9':'#d3b16a',name:best.k+'박'};
-}
 function detect(r){
     const{levels}=boxKit,by=new Map();for(const s of r.segs){if(!by.has(s.s))by.set(s.s,[]);by.get(s.s).push(s)}
     let best=null;
@@ -50,17 +44,16 @@ function detect(r){
     let tab=null,fold=null;if(L&&R){fold=(L.a[1]+R.a[1])/2;const a0=[L.a,L.b].sort((p,q)=>q[0]-p[0])[0],b0=[R.a,R.b].sort((p,q)=>p[0]-q[0])[0],pts=trail([...S,...C],a0,b0,[L,R]);if(pts){tab={pts,y:Math.max(...pts.map(p=>p[1]))}}
       const e=tab?null:cut.filter(s=>s!==L&&s!==R).sort((a,b)=>Math.abs(b.a[1]-fold)-Math.abs(a.a[1]-fold))[0];if(e){const a=Math.max(L.a[0],L.b[0]),b=Math.min(R.a[0],R.b[0]);tab={a,b,y:e.a[1],r:Math.max(.1,Math.min(e.a[0],e.b[0])-a)};tab.pts=corner(tab,fold)}}
     const arc=C.filter(c=>c.a[0]>x[front]&&c.a[0]<x[front+1]&&[c.a,c.b].every(p=>p[1]>T+4&&p[1]<tear+1.5)).flatMap(c=>[c.a,c.b]);
-    return{st:best.st,foil:null,x,t:T,b:B,front,lid,tuck,tear,fold,tab,back:[side((front+1)%4),side((front+3)%4)],arc:arc.length?{a:Math.min(...arc.map(p=>p[0])),b:Math.max(...arc.map(p=>p[0])),y:Math.min(...arc.map(p=>p[1]))}:null,W:W(front),D:W((front+1)%4),H:B-T};
+    return{st:best.st,x,t:T,b:B,front,lid,tuck,tear,fold,tab,back:[side((front+1)%4),side((front+3)%4)],arc:arc.length?{a:Math.min(...arc.map(p=>p[0])),b:Math.max(...arc.map(p=>p[0])),y:Math.min(...arc.map(p=>p[1]))}:null,W:W(front),D:W((front+1)%4),H:B-T};
   }
 /* 단상자 화면에서 RRP 전개도를 잘못 넣었는지 알려 줄 때도 쓴다 */
 window.rrpFind=r=>{try{return detect(r)}catch(e){console.warn(e);return null}};
 
 /* 칼선을 뺀 그림을 면별로 선명하게 */
 async function art(t,x0,y0,x1,y1){
-  const k=Math.min(10,Math.min(4096,ren.capabilities.maxTextureSize)/Math.max(x1-x0,y1-y0)),c=mk((x1-x0)*k,(y1-y0)*k),x=c.getContext('2d'),[col,lw]=t.g.st.split('|'),C2=CanvasRenderingContext2D.prototype,o=C2.stroke,of=C2.fill,ff=t.g.foil;x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+  const k=Math.min(10,Math.min(4096,ren.capabilities.maxTextureSize)/Math.max(x1-x0,y1-y0)),c=mk((x1-x0)*k,(y1-y0)*k),x=c.getContext('2d'),[col,lw]=t.g.st.split('|'),C2=CanvasRenderingContext2D.prototype,o=C2.stroke;x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
   C2.stroke=function(...a){if(String(this.strokeStyle).toLowerCase()===col&&Math.abs(this.lineWidth-lw)<.002)return;return o.apply(this,a)};
-  if(ff)C2.fill=function(...a){if(String(this.fillStyle).toLowerCase()!==ff.c)return of.apply(this,a);const s=this.fillStyle;this.fillStyle=ff.to;of.apply(this,a);this.fillStyle=s};
-  try{await t.page.render({canvasContext:x,viewport:t.page.getViewport({scale:k*25.4/72,rotation:t.rot,offsetX:-x0*k,offsetY:-y0*k})}).promise}finally{C2.stroke=o;C2.fill=of}
+  try{await boxKit.foilPaint(t.foil?.on,k,()=>t.page.render({canvasContext:x,viewport:t.page.getViewport({scale:k*25.4/72,rotation:t.rot,offsetX:-x0*k,offsetY:-y0*k})}).promise)}finally{C2.stroke=o}
   return{c,x0,y0,x1,y1};
 }
 
@@ -148,6 +141,7 @@ function sync(){
   slot('sBox',tray,'RRP 박스 전개도를 추가해 주세요');slot('sUnit',unit,'진열할 단상자 전개도를 추가해 주세요');
   $('info').textContent=on?`RRP 박스 약 ${[tray.g.W,tray.g.D,tray.g.H].map(v=>Math.round(v)).join(' × ')} mm`:'';$('both').textContent=busy?'만드는 중…':'닫힌 모습과 진열 모습 함께 저장 (ZIP)';
   if(on&&unit&&tray.n){const[a,b,c]=tray.n;$('nx').value=a;$('ny').value=b;$('nz').value=c;$('cnt').textContent=`${a} × ${c} × ${b}층 = ${a*b*c}개`+(unit.mm?`. 단상자 ${unit.model.dim.map(v=>Math.round(v)).join(' × ')} mm`:'. 단상자가 이미지라 크기는 박스에 맞췄습니다.')}else $('cnt').textContent='';
+  boxKit.foilChips($('foil'),[tray?.foil,unit?.foil],()=>work('은박을 다시 칠하는 중…',async()=>{if(tray){for(const k in tray.art)tray.art[k].tex.dispose();await prepare(tray)}if(unit)await boxKit.redo(unit);build();say('은박 표시를 바꿨어요.')}));if(busy)for(const b of $('foil').querySelectorAll('button'))b.disabled=true;
   stage.style.background={none:'',white:'#fff'}[$('bg').value]??$('bg').value;
 }
 /* 가장 많이 들어가는 방향을 고른다. 같으면 위에서 아래로 읽는 쪽 */
@@ -163,7 +157,7 @@ const work=async(m,f)=>{if(busy)return;busy=true;say(m);sync();try{await f()}cat
 /* ---------- 열기: 넣은 파일에서 RRP 박스와 단상자를 가려낸다 ---------- */
 async function take(items){ /* {name, page, rot, file} 또는 {name, canvas} */
   let box=null,one=null,odd='';const trays=new Set();
-  for(const it of items)if(it.page&&!box){const vp=it.page.getViewport({scale:1,rotation:it.rot}),L=await boxKit.readLines(it.page,vp),g=window.rrpFind(L);if(g){g.foil=await foil(it.page,vp,L.fills).catch(()=>null);box={name:it.name,page:it.page,rot:it.rot,g};trays.add(it.file)}}
+  for(const it of items)if(it.page&&!box){const vp=it.page.getViewport({scale:1,rotation:it.rot}),L=await boxKit.readLines(it.page,vp),g=window.rrpFind(L);if(g){box={name:it.name,page:it.page,rot:it.rot,g,foil:await boxKit.foilOf(it.page,it.rot,L.fills)};trays.add(it.file)}}
   /* RRP 파일의 다른 쪽(적용 예시 등)은 단상자로 보지 않는다 */
   for(const it of items)if(!one&&!trays.has(it.file)){const d=await boxKit.read(it);if(d&&d.mm&&Math.min(...d.model.dim)<9){boxKit.dispose(d);odd=it.name}else if(d)one=d}
   if(!box&&odd)throw{say:`${odd}: 단상자 전개도로 보이지 않아요. 튜브 시안이라면 위에서 "튜브"를 눌러 주세요.`};
@@ -171,7 +165,7 @@ async function take(items){ /* {name, page, rot, file} 또는 {name, canvas} */
   if(box){await prepare(box);if(tray)for(const k in tray.art)tray.art[k].tex.dispose();tray=box;level=true;high=17;q.copy(eye3d.rot(T,17,-24));goal=null;zoom=1}
   if(one){if(unit)boxKit.dispose(unit);unit=one}
   if(tray)state=unit?'open':'closed';say('');auto();build();
-  const bad=$('msg').classList.contains('bad');if(!tray)say('단상자를 읽었어요. 이제 RRP 박스 전개도를 추가해 주세요.');else if(!unit)say('RRP 박스를 읽었어요. 진열할 단상자 전개도를 추가해 주세요. 닫힌 모습은 지금 볼 수 있습니다.');else if(!bad)say(`단상자 ${tray.n.reduce((a,b)=>a*b)}개를 채웠어요.`+(tray.g.foil?` ${tray.g.foil.name} 표시는 ${tray.g.foil.name==='은박'?'은색':'금색'}으로 바꿨어요.`:'')+(tray.g.tab?'':' 뚜껑의 광고판 칼선은 찾지 못해 뚜껑 없이 보여 줍니다.'));
+  const bad=$('msg').classList.contains('bad');if(!tray)say('단상자를 읽었어요. 이제 RRP 박스 전개도를 추가해 주세요.');else if(!unit)say('RRP 박스를 읽었어요. 진열할 단상자 전개도를 추가해 주세요. 닫힌 모습은 지금 볼 수 있습니다.');else if(!bad)say(`단상자 ${tray.n.reduce((a,b)=>a*b)}개를 채웠어요.`+([tray,unit].some(d=>d.foil?.on.size)?' 박 표시색은 은색이나 금색으로 바꿨어요.':'')+(tray.g.tab?'':' 뚜껑의 광고판 칼선은 찾지 못해 뚜껑 없이 보여 줍니다.'));
 }
 const files=fs=>{fs=[...fs];if(fs.length)work('전개도를 읽는 중…',async()=>{
   const items=[];for(const f of fs){const name=f.name.replace(/\.[^.]+$/,'');try{

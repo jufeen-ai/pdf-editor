@@ -46,9 +46,9 @@ function pick(d){
   if(!by.has(q.s))by.set(q.s,[]);best.guides=by;best.dia=dia;return best;
 }
 /* 안내선 색으로 긋는 순간을 건너뛰며 그려서 재단선을 뺀다 */
-async function paint(pg,scale,skip,rotation){
+async function paint(pg,scale,skip,rotation,foil){
   const vp=pg.getViewport({scale,rotation}),c=mk(vp.width,vp.height),x=c.getContext('2d',{alpha:false,willReadFrequently:true});x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);const P=CanvasRenderingContext2D.prototype,S=P.stroke;
-  if(skip?.size)P.stroke=function(...a){if(skip.has(this.strokeStyle))return;return S.apply(this,a)};try{await pg.render({canvasContext:x,viewport:vp}).promise}finally{P.stroke=S}return c;
+  if(skip?.size)P.stroke=function(...a){if(skip.has(this.strokeStyle))return;return S.apply(this,a)};try{await boxKit.foilPaint(foil?.on,scale*72/25.4,()=>pg.render({canvasContext:x,viewport:vp}).promise)}finally{P.stroke=S}return c;
 }
 
 /* ---------- 상태 ---------- */
@@ -194,6 +194,7 @@ function drawFlat(){
 }
 const lineName=c=>{const[r,g,b]=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),M=Math.max(r,g,b),m=Math.min(r,g,b),d=M-m;if(d<30)return M<90?'검은색 선':M>200?'밝은 회색 선':'회색 선';const h=M===r?((g-b)/d+6)%6*60:M===g?((b-r)/d+2)*60:((r-g)/d+4)*60;return(h<18||h>=335?'빨간색':h<45?'주황색':h<70?'노란색':h<165?'초록색':h<200?'하늘색':h<260?'파란색':h<290?'보라색':'분홍색')+' 선'};
 function sync(){
+  boxKit.foilChips($('foil'),[D?.foil],()=>work(async()=>{await repaint();say('은박 표시를 바꿨어요.')}));if(busy)for(const b of $('foil').querySelectorAll('button'))b.disabled=true;
   for(const b of dlg.querySelectorAll('[data-cap]'))b.setAttribute('aria-pressed',b.dataset.cap===cap);for(const b of dlg.querySelectorAll('[data-fin]'))b.setAttribute('aria-pressed',b.dataset.fin===finish);
   $('customBox').hidden=finish!=='custom';$('t3').setAttribute('aria-pressed',mode==='3d');$('t2').setAttribute('aria-pressed',mode==='2d');$('empty').hidden=!!D;$('view').hidden=$('eye').hidden=$('nudge').hidden=!D||mode!=='3d';$('flat').hidden=!D||mode==='3d';for(const e of dlg.querySelectorAll('[data-need]'))e.disabled=!D||busy;for(const i of['openBtn','open2','demo','close'])$(i).disabled=busy;for(const b of dlg.querySelectorAll('[data-go]'))b.disabled=busy;$('p3').hidden=mode!=='3d';$('p2').hidden=mode==='3d';
   $('stage').style.background={none:'',white:'#fff',gray:'#ececec'}[$('bg').value];$('view').style.filter=$('shadow').checked&&!pose?'drop-shadow(0 14px 14px #0004)':'none';
@@ -207,15 +208,15 @@ const again=(f)=>{if(!D)return;if(f)flatten();build();sync();redraw()};
 /* ---------- 열기 ---------- */
 async function use(pg,rot,name){
   const d=await read(pg,rot),b=pick(d);if(!b)throw{say:'튜브 몸통 테두리를 찾지 못했어요. 재단선이 있는 튜브 시안 PDF를 넣어 주세요.'};
-  const k=Math.min(600/25.4,6000/Math.max(d.w,d.h)),colors=[...b.guides.keys()],off=new Set(colors),src=await paint(pg,k*25.4/72,$('guide').checked?off:null,rot),m=b.k;
-  D={name,src,k,pg,rot,colors,off,r:b.r,side:m?.side??'top',bar:m?.q??null,gap:m?.gap??0,back:0};
+  const k=Math.min(600/25.4,6000/Math.max(d.w,d.h)),colors=[...b.guides.keys()],off=new Set(colors),foil=await boxKit.foilOf(pg,rot),src=await paint(pg,k*25.4/72,$('guide').checked?off:null,rot,foil),m=b.k;
+  D={name,src,foil,k,pg,rot,colors,off,r:b.r,side:m?.side??'top',bar:m?.q??null,gap:m?.gap??0,back:0};
   if(m){const c={top:(m.q.x0+m.q.x1)/2-b.r.x0,left:b.r.y1-(m.q.y0+m.q.y1)/2,right:(m.q.y0+m.q.y1)/2-b.r.y0,bottom:b.r.x1-(m.q.x0+m.q.x1)/2}[m.side],w=m.side==='top'||m.side==='bottom'?b.r.x1-b.r.x0:b.r.y1-b.r.y0;D.back=c/w;
     /* 적힌 지름으로 구한 둘레가 시안 폭보다 1~8mm 짧으면 그만큼 겹쳐 붙이는 튜브다. 왼쪽 융착선이 있으면 거기서부터 감는다 */
     const cir=Math.PI*b.dia,over=w-cir;if(b.dia&&over>.8&&over<9){const vert=m.side==='top'||m.side==='bottom',base=vert?b.r.x0:b.r.y0,ls=[...b.guides.values()].flat().filter(g=>g.i===(vert?0:1)).map(g=>{const v=g.v-base;return m.side==='bottom'||m.side==='left'?w-v:v}).filter(v=>v>.4&&v<over+.4).sort((a,b)=>a-b),x=ls.length?Math.min(ls[0],over):over/2;D.wrap={side:m.side,x,w:cir};D.back=(((c-x)/cir)%1+1)%1;D.over=over}}
   flatten();build();mode=m?'3d':'2d';say(m?'검은 바를 뒷면 중앙으로 잡았어요. 팁 모양과 색을 골라 보세요.':'검은 바를 찾지 못했어요. 파란 선을 뒷면 중앙으로 끌어 준 뒤 "3D 보기"를 누르세요.',!m);
 }
 /* 여러 쪽이면 튜브가 있는 첫 쪽을 열고, 나머지는 목록에서 고른다 */
-async function repaint(){D.src=await paint(D.pg,D.k*25.4/72,$('guide').checked?D.off:null,D.rot);flatten();build()}
+async function repaint(){D.src=await paint(D.pg,D.k*25.4/72,$('guide').checked?D.off:null,D.rot,D.foil);flatten();build()}
 async function work(f){
   if(busy)return;busy=true;say('시안을 읽는 중…');sync();
   try{await f()}catch(e){console.error(e);say(e.say||(e.name==='PasswordException'?'열기 암호가 걸려 있어 열 수 없어요.':'읽을 수 없는 파일이에요. 튜브 시안 PDF를 넣어 주세요.'),true)}
