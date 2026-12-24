@@ -40,7 +40,7 @@ h1{margin:0;font:800 25px/1.1 Archivo,"Noto Sans KR",sans-serif;font-stretch:112
   <input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple hidden aria-label="PDF 또는 이미지 파일 선택">
   <p id="notice" role="alert" hidden></p>
 </header>
-<small id="ver">버전 2026-12-24.3</small>
+<small id="ver">버전 2026-12-24.4</small>
 
 <style>
 .bar{grid-area:bar;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line)}
@@ -319,17 +319,17 @@ dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
   <input id="tu-file" type="file" accept=".pdf" hidden aria-label="튜브 시안 PDF 선택">
 </dialog>
 
-<script src="pdf.min.js?v=20261224.3"></script>
-<script src="pdf-lib.min.js?v=20261224.3"></script>
-<script src="jszip.min.js?v=20261224.3"></script>
+<script src="pdf.min.js?v=20261224.4"></script>
+<script src="pdf-lib.min.js?v=20261224.4"></script>
+<script src="jszip.min.js?v=20261224.4"></script>
 <script>
 {
 const $=i=>document.getElementById(i),J=window.pdfjsLib,L=window.PDFLib;
-J.GlobalWorkerOptions.workerSrc='pdf.worker.min.js?v=20261224.3';
+J.GlobalWorkerOptions.workerSrc='pdf.worker.min.js?v=20261224.4';
 
 /* 한글 글꼴 표와 기본 글꼴은 필요한 문서를 열 때만 불러온다 */
 const loaded={};
-const script=src=>loaded[src]??=new Promise((ok,no)=>{const s=document.createElement('script');s.src=src+'?v=20261224.3';s.onload=ok;s.onerror=no;document.head.append(s)});
+const script=src=>loaded[src]??=new Promise((ok,no)=>{const s=document.createElement('script');s.src=src+'?v=20261224.4';s.onload=ok;s.onerror=no;document.head.append(s)});
 const bytes=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
 class CMaps{async fetch({name}){await script('cmaps.js');return{cMapData:bytes(self.PDF_CMAPS[name+'.bcmap']),compressionType:J.CMapCompressionType.BINARY}}}
 class Fonts{async fetch({filename}){await script('stdfonts.js');return bytes(self.PDF_FONTS[filename])}}
@@ -792,9 +792,9 @@ window.pdfApp={deliver,why,open,picked,pageCanvas,load,script};
 sync();
 }
 </script>
-<script src="nukki.js?v=20261224.3"></script>
-<script src="box.js?v=20261224.3"></script>
-<script src="tube.js?v=20261224.3"></script>
+<script src="nukki.js?v=20261224.4"></script>
+<script src="box.js?v=20261224.4"></script>
+<script src="tube.js?v=20261224.4"></script>
 <script>
 {
 /* 3D 이미지 앱: 상자와 튜브 화면을 오간다. 오가는 동안 각자 하던 작업은 남고, 닫으면 둘 다 비운다 */

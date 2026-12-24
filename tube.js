@@ -71,7 +71,10 @@ const VS=`attribute vec2 mm;attribute float seal;varying vec2 vUv,vM;varying vec
 const FS=`uniform sampler2D map;uniform float useMap,gloss,metal,ribs,groove;uniform vec3 color;varying vec2 vUv,vM;varying vec3 vN,vP,vA;varying float vS,vY;
 /* 금속 광택: 팁 둘레를 따라 정해 둔 밝기 띠. x는 보이는 폭에서의 위치(-1~1, 양수가 조명 쪽)라 각도를 바꿔도 빛줄기가 길이 방향으로 유지된다 */
 float bell(float x,float w){return exp(-x*x/(w*w));}
-vec2 sheen(float x){return vec2(.47+.60*bell(x-.36,.30)+.20*bell(x+.70,.17)-.10*bell(x+.22,.24)-.14*smoothstep(.82,1.,abs(x)),bell(x-.36,.13));}
+vec2 sheen(float x){
+  /* 넓은 조명, 그 옆의 또렷한 어두운 경계, 반대쪽 가장자리에 비친 가는 빛 */
+  float v=.40+.74*bell(x-.38,.25)-.21*bell(x-.02,.15)+.17*bell(x+.36,.17)-.13*bell(x+.58,.10)+.46*bell(x+.79,.085)-.20*smoothstep(.86,1.,abs(x))-.10*bell(x-.80,.10);
+  return vec2(max(v,.12),bell(x-.38,.105)+.28*bell(x+.79,.05));}
 float sb(float x,float a,float b,float e){return smoothstep(a-e,a+e,x)-smoothstep(b-e,b+e,x);}
 void main(){
   vec3 n=normalize(vN),e=normalize(-vP),l=normalize(vec3(-.25,.78,.62));if(dot(n,e)<0.)n=-n;
@@ -82,9 +85,9 @@ void main(){
   if(groove>0.){s*=1.-.45*exp(-pow((vM.y-groove)/.22,2.));}
   vec3 c=color;if(useMap>.5)c*=texture2D(map,vUv).rgb;
   if(metal>.5){vec3 a=normalize(vA),t=cross(a,e);float q=length(t);t/=max(q,.001);float x=dot(n,t),w=.5+.5*clamp(dot(t,l)*4.,-1.,1.);
-    vec2 m=mix(sheen(-x),sheen(x),w),p=vec2(mix(.46,.86,smoothstep(-.3,1.,f)),0.);
+    vec2 m=mix(sheen(-x),sheen(x),w),p=vec2(mix(.34,.90,smoothstep(-.2,1.,f)),.10*smoothstep(.75,1.,f));
     /* 끝면처럼 축을 향한 면과, 팁을 정면으로 볼 때는 부드러운 명암으로 */
-    m=mix(p,m,smoothstep(.12,.5,q)*(1.-smoothstep(.55,.9,abs(dot(n,a)))));if(groove>0.)m*=s;c=c*m.x+.17*m.y*mix(vec3(1.),color,.35);}
+    m=mix(p,m,smoothstep(.12,.5,q)*(1.-smoothstep(.55,.9,abs(dot(n,a)))));if(groove>0.)m*=s;c=pow(c,vec3(1.+.55*(1.-smoothstep(.2,.8,m.x))))*m.x+.34*m.y*mix(vec3(1.),color,.25);}
   else{c*=pow(s,2.2);vec3 h=normalize(l+e);c+=gloss*(.5*pow(max(dot(n,h),0.),60.)+.25*sb(reflect(-e,n).y,.62,.9,.08));}
   gl_FragColor=vec4(clamp(c,0.,1.),1.);
   #include <encodings_fragment>
